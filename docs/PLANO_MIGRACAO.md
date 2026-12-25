@@ -381,22 +381,32 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - Controllers: `EnteController` (GET/POST entes + GET/POST UGs), `TermoResponsabilidadeController` (GET histórico, POST emitir, PATCH encerrar), `InventarioController` (POST criar, GET buscar, PATCH iniciar/encerrar, POST/GET itens). `TransferenciaController` + `BaixaController` evoluídos.
   - BUILD SUCCESSFUL — todos os testes de domínio passando.
 
-### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) ⏳
+### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) 🔧 Em andamento
 **Objetivo:** Implementar o Bounded Context de prestação de contas e integração contábil agnóstico de UF, com o **APLIC (TCE-MT)** como primeiro adaptador estadual oficial.
 - **Ações:**
-  1. **Núcleo de Integração (Domain & Application):** Criar `RemessaTce`, `CriticaValidacao`, `MapeamentoDominioTce` (De-Para parametrizável), changesets Liquibase, porta `ExportadorTcePort` e `TceExporterRegistry`.
-  2. **Adaptador Nacional (`NACIONAL_MCASP`):** Implementar exportação padronizada (JSON/CSV) de movimentações, depreciação, baixas e saldos consolidados por conta PCASP/UG para conciliação contábil e ERPs (FIPLAN, SIAFEM, SIAFI, etc.).
-  3. **Adaptador APLIC (`MT_APLIC` — TCE-MT):**
-     - Criar carga inicial da tabela de De-Para para códigos do leiaute APLIC vigente.
-     - Implementar `AplicMtPreValidador` retornando críticas estruturadas com links HATEOAS para correção.
-     - Implementar `AplicMtExporter` (geração de XML/ZIP de carga patrimonial, movimentação, depreciação, baixa e inventário) e `AplicMtXsdValidator` (validação contra XSDs oficiais do exercício).
-  4. **Endpoints REST Nível 3 + OpenAPI (`5-integracao-tce`):**
-     - `GET /api/v1/integracao/tce/layouts`
-     - `POST /api/v1/integracao/tce/remessas/pre-validar`
-     - `POST /api/v1/integracao/tce/remessas`
-     - `GET /api/v1/integracao/tce/remessas/{id}/arquivo`
-     - `PATCH /api/v1/integracao/tce/remessas/{id}/protocolo`
+  1. **Núcleo de Integração (Domain):** Criar `RemessaTce`, `CriticaValidacao`, `MapeamentoDominioTce` (De-Para parametrizável). ✅
+  2. **Núcleo de Integração (Application & Infrastructure):** Porta `ExportadorTcePort`, `TceExporterRegistry`, changesets Liquibase (`integracao-1`, `integracao-2`), `JpaIntegracaoStore`, `IntegracaoTceService`. ✅
+- **Concluído (Passo 2 — Application, Infrastructure & Liquibase):**
+  - `application/integracao/ExportadorTcePort.java`: Interface porta agnóstica. Métodos: `tceCodigo()`, `layoutVersao()`, `preValidar(enteId, ugId, competencia, tipoCarga)` → `List<CriticaValidacao>`, `exportar(enteId, ugId, competencia, tipoCarga)` → `ExportResult`. Record interno `ExportResult(byte[] conteudo, String hashSha256, String nomeArquivo)`.
+  - `application/integracao/IntegracaoStore.java`: Contrato de persistência. `saveRemessa`, `updateRemessa(remessa, expectedVersion)`, `findRemessa(id)`, `findRemessasByEnte(enteId)`; `saveMapeamento`, `findMapeamento(tceCodigo, layoutVersao, enumInterno)`, `findMapeamentosByLayout(tceCodigo, layoutVersao)`.
+  - `infrastructure/integracao/TceExporterRegistry.java`: `@Component`. Coleta todos os `ExportadorTcePort` do contexto Spring via construtor. Chave interna: `tceCodigo::layoutVersao`. Métodos: `resolve(tceCodigo, layoutVersao)` → lança `IllegalArgumentException` se não encontrado; `listarLayouts()` → `List<LayoutDisponivel>`. Record `LayoutDisponivel(tceCodigo, layoutVersao)`.
+  - `infrastructure/persistence/integracao/RemessaTceEntity.java`: Entidade JPA `@Table(name="remessa_tce")`. Campos: `id`, `version`, `enteId`, `unidadeGestoraId`, `tceCodigo` (length 30), `layoutVersao` (length 10), `competencia` (length 7), `tipoCarga` (length 20, String), `status` (length 20, String), `geradoEm` (`LocalDateTime`), `hashSha256` (length 64), `protocolo` (length 100), `remessaOrigemId`.
+  - `infrastructure/persistence/integracao/MapeamentoDominioTceEntity.java`: Entidade JPA `@Table(name="tce_mapeamento_dominio")` com `@UniqueConstraint(name="uq_mapeamento_tce_enum", columnNames={"tce_codigo","layout_versao","enum_interno"})`. Campos: `id`, `version`, `tceCodigo` (30), `layoutVersao` (10), `enumInterno` (100), `codigoTce` (20), `descricao` (200).
+  - `infrastructure/persistence/integracao/RemessaTceRepository.java`: `JpaRepository<RemessaTceEntity, Long>` com `findByEnteId(Long)`.
+  - `infrastructure/persistence/integracao/MapeamentoDominioTceRepository.java`: `JpaRepository<MapeamentoDominioTceEntity, Long>` com `findByTceCodigoAndLayoutVersaoAndEnumInterno` e `findByTceCodigoAndLayoutVersao`.
+  - `infrastructure/persistence/integracao/JpaIntegracaoStore.java`: `@Repository`, implementa `IntegracaoStore`. Injeta `RemessaTceRepository` e `MapeamentoDominioTceRepository` (sem `EntityManager`). Métodos de mapeamento privados `toEntity(RemessaTce)` e `toDomain(RemessaTceEntity)` / `toDomain(MapeamentoDominioTceEntity)`. `updateRemessa` atualiza apenas `status`, `hashSha256` e `protocolo`.
+  - `resources/db/changelog/integracao.yaml`: Changeset `integracao-1` — tabela `tce_mapeamento_dominio` + constraint `uq_mapeamento_tce_enum(tce_codigo, layout_versao, enum_interno)`. Changeset `integracao-2` — tabela `remessa_tce` com FK `fk_remessa_ente` → `ente(id)`, FK `fk_remessa_ug` → `unidade_gestora(id)` (nullable), auto-referência `fk_remessa_origem` → `remessa_tce(id)` (nullable, para retificadoras) + índice `idx_remessa_ente_id`.
+  - `db.changelog-master.yaml`: `include` de `classpath:db/changelog/integracao.yaml` adicionado após `patrimonio.yaml`.
+  - BUILD SUCCESSFUL — 52 testes passando.
+  3. **Adaptador Nacional (`NACIONAL_MCASP`):** Exportação padronizada (JSON/CSV) de movimentações, depreciação, baixas e saldos consolidados por conta PCASP/UG. ⏳
+  4. **Adaptador APLIC (`MT_APLIC` — TCE-MT):** `AplicMtPreValidador` + `AplicMtExporter` (XML/ZIP) + `AplicMtXsdValidator` (XSDs oficiais). ⏳
+  5. **Endpoints REST Nível 3 + OpenAPI (`5-integracao-tce`):** `GET /layouts`, `POST /remessas/pre-validar`, `POST /remessas`, `GET /remessas/{id}/arquivo`, `PATCH /remessas/{id}/protocolo`. ⏳
 - **Checkpoint:** Pré-validação detecta inconsistências reais; adaptador `MT_APLIC` gera pacote XML/ZIP validado por XSD com hash SHA-256 e trilha de auditoria no MongoDB; adaptador `NACIONAL_MCASP` exporta demonstrativo por conta PCASP sem acoplamento de estado no domínio.
+- **Concluído (Passo 1 — Domínio):**
+  - `domain/integracao/MapeamentoDominioTce.java`: De-Para parametrizável. Campos: `tceCodigo`, `layoutVersao`, `enumInterno` (ex: `"Baixa.Modalidade.DOACAO"`), `codigoTce` (ex: `"02"`), `descricao`. 2 construtores (criação + reconstituição). `@Version` via campo `version`.
+  - `domain/integracao/CriticaValidacao.java`: Value Object imutável. `Severidade` enum (`ERRO`/`AVISO`). Campos: `campo` (nullable), `mensagem`, `severidade`, `linkCorrecao` (URI HATEOAS para o recurso a corrigir, nullable).
+  - `domain/integracao/RemessaTce.java`: Agregado principal. `TipoCarga` enum (`CARGA_INICIAL`, `MENSAL`, `INVENTARIO_ANUAL`, `RETIFICADORA`). `Status` enum (`PRE_VALIDADA`, `GERADA_VALIDADA`, `ENVIADA`, `ACEITA`, `REJEITADA`). Campos: `enteId`, `unidadeGestoraId` (nullable), `tceCodigo`, `layoutVersao`, `competencia` (ex: `"2025-01"`), `tipoCarga`, `status`, `geradoEm` (`LocalDateTime`), `hashSha256`, `protocolo`, `remessaOrigemId` (nullable, para `RETIFICADORA`). Métodos de ciclo de vida: `marcarGerada(hash)`, `marcarEnviada()`, `registrarProtocolo(protocolo)` → `ACEITA`, `rejeitar()` → `REJEITADA`. Todas as transições com invariante de estado.
+  - `RemessaTceTests.java`: 11 testes — criação com status `PRE_VALIDADA`, constraints de criação, ciclo de vida completo, rejeição, hash nulo/vazio, transições inválidas, geração dupla bloqueada, `CriticaValidacao` (constraints + dados), `MapeamentoDominioTce` (constraints + dados). BUILD SUCCESSFUL — 52 testes passando.
 
 ### Fase 10 — Homologação Nacional, Testes de Integração PostGIS/TCE e Entrega Final ⏳
 - **Ações:**

@@ -1,0 +1,116 @@
+databaseChangeLog:
+  - changeSet:
+      id: integracao-1
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: tce_mapeamento_dominio
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: tce_codigo
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: layout_versao
+                  type: varchar(10)
+                  constraints: { nullable: false }
+              - column:
+                  name: enum_interno
+                  type: varchar(100)
+                  constraints: { nullable: false }
+              - column:
+                  name: codigo_tce
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(200)
+        - addUniqueConstraint:
+            tableName: tce_mapeamento_dominio
+            columnNames: tce_codigo, layout_versao, enum_interno
+            constraintName: uq_mapeamento_tce_enum
+
+  - changeSet:
+      id: integracao-2
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: remessa_tce
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: ente_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: ente(id)
+                    foreignKeyName: fk_remessa_ente
+              - column:
+                  name: unidade_gestora_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: unidade_gestora(id)
+                    foreignKeyName: fk_remessa_ug
+              - column:
+                  name: tce_codigo
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: layout_versao
+                  type: varchar(10)
+                  constraints: { nullable: false }
+              - column:
+                  name: competencia
+                  type: varchar(7)
+                  constraints: { nullable: false }
+              - column:
+                  name: tipo_carga
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: status
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: gerado_em
+                  type: timestamp
+                  constraints: { nullable: false }
+              - column:
+                  name: hash_sha256
+                  type: varchar(64)
+              - column:
+                  name: protocolo
+                  type: varchar(100)
+              - column:
+                  name: remessa_origem_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: remessa_tce(id)
+                    foreignKeyName: fk_remessa_origem
+        - createIndex:
+            tableName: remessa_tce
+            indexName: idx_remessa_ente_id
+            columns:
+              - column:
+                  name: ente_id
