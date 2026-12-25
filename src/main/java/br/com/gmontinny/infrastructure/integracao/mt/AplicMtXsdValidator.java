@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 @Component
-class AplicMtXsdValidator {
+public class AplicMtXsdValidator {
 
     private static final String XSD_PATH = "/xsd/aplic-mt-patrimonio-2025.xsd";
 
@@ -37,7 +37,7 @@ class AplicMtXsdValidator {
         }
     }
 
-    static class XsdValidationException extends RuntimeException {
-        XsdValidationException(String msg, Throwable cause) { super(msg, cause); }
+    public static class XsdValidationException extends RuntimeException {
+        public XsdValidationException(String msg, Throwable cause) { super(msg, cause); }
     }
 }

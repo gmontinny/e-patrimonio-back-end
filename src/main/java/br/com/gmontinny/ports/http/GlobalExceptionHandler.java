@@ -3,7 +3,9 @@ package br.com.gmontinny.ports.http;
 import br.com.gmontinny.application.catalogo.CatalogoService;
 import br.com.gmontinny.application.identity.AccountService;
 import br.com.gmontinny.application.identity.AuthService;
+import br.com.gmontinny.application.integracao.IntegracaoTceService;
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.infrastructure.integracao.mt.AplicMtXsdValidator;
 import jakarta.persistence.OptimisticLockException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -55,6 +57,25 @@ class GlobalExceptionHandler {
         var pd = problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", "Dados de entrada inválidos");
         pd.setProperty("campos", fields);
         return pd;
+    }
+
+    @ExceptionHandler(IntegracaoTceService.RemessaNaoEncontrada.class)
+    ProblemDetail remessaNaoEncontrada(IntegracaoTceService.RemessaNaoEncontrada ex) {
+        return problem(HttpStatus.NOT_FOUND, "nao-encontrado", ex.getMessage());
+    }
+
+    @ExceptionHandler(IntegracaoTceService.RemessaComCriticas.class)
+    ProblemDetail remessaComCriticas(IntegracaoTceService.RemessaComCriticas ex) {
+        var pd = problem(HttpStatus.UNPROCESSABLE_ENTITY, "operacao-invalida", ex.getMessage());
+        pd.setProperty("criticas", ex.getCriticas().stream()
+                .map(c -> c.getSeveridade().name() + ": " + c.getMensagem())
+                .toList());
+        return pd;
+    }
+
+    @ExceptionHandler(AplicMtXsdValidator.XsdValidationException.class)
+    ProblemDetail xsdInvalido(AplicMtXsdValidator.XsdValidationException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", ex.getMessage());
     }
 
     @ExceptionHandler(IllegalStateException.class)

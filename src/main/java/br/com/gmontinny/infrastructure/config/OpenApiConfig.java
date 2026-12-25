@@ -63,4 +63,13 @@ public class OpenApiConfig {
                 .pathsToMatch("/api/v1/patrimonio/**")
                 .build();
     }
+
+    @Bean
+    public GroupedOpenApi integracaoTceGroup() {
+        return GroupedOpenApi.builder()
+                .group("5-integracao-tce")
+                .displayName("Integração TCE")
+                .pathsToMatch("/api/v1/integracao/tce/**")
+                .build();
+    }
 }
