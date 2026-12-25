@@ -1,0 +1,245 @@
+databaseChangeLog:
+  - changeSet:
+      id: catalogo-1
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: catalogo_subgrupo
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+        - createTable:
+            tableName: catalogo_marca
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+        - createTable:
+            tableName: catalogo_setor
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+        - createTable:
+            tableName: catalogo_material
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: subgrupo_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_subgrupo(id)
+                    foreignKeyName: fk_material_subgrupo
+        - createTable:
+            tableName: catalogo_modelo
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: marca_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_marca(id)
+                    foreignKeyName: fk_modelo_marca
+        - createTable:
+            tableName: catalogo_local
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: setor_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: catalogo_setor(id)
+                    foreignKeyName: fk_local_setor
+
+  - changeSet:
+      id: catalogo-2
+      author: gmontinny
+      changes:
+        - sql:
+            sql: CREATE EXTENSION IF NOT EXISTS postgis;
+            dbms: postgresql
+        - createTable:
+            tableName: catalogo_grupo
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+        - addColumn:
+            tableName: catalogo_subgrupo
+            columns:
+              - column:
+                  name: grupo_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: catalogo_grupo(id)
+                    foreignKeyName: fk_subgrupo_grupo
+        - createTable:
+            tableName: catalogo_secretaria
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+        - addColumn:
+            tableName: catalogo_setor
+            columns:
+              - column:
+                  name: secretaria_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: catalogo_secretaria(id)
+                    foreignKeyName: fk_setor_secretaria
+        - addColumn:
+            tableName: catalogo_local
+            columns:
+              - column:
+                  name: coordenada_lat
+                  type: double precision
+              - column:
+                  name: coordenada_lon
+                  type: double precision
+        - createTable:
+            tableName: catalogo_fornecedor
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: razao_social
+                  type: varchar(150)
+                  constraints: { nullable: false }
+              - column:
+                  name: nome_fantasia
+                  type: varchar(150)
+                  constraints: { nullable: false }
+              - column:
+                  name: cnpj
+                  type: varchar(14)
+                  constraints: { nullable: false, unique: true }
+              - column:
+                  name: email
+                  type: varchar(150)
+                  constraints: { nullable: false }
+              - column:
+                  name: telefone
+                  type: varchar(20)
+              - column:
+                  name: celular
+                  type: varchar(20)
+              - column:
+                  name: contato
+                  type: varchar(100)
+              - column:
+                  name: endereco
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: bairro
+                  type: varchar(100)
+                  constraints: { nullable: false }

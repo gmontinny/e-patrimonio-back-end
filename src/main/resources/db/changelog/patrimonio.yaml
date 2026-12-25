@@ -1,0 +1,260 @@
+databaseChangeLog:
+  - changeSet:
+      id: patrimonio-1
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: bem_patrimonial
+            columns:
+              - column:
+                  name: id
+                  type: varchar(50)
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: serial
+                  type: varchar(100)
+                  constraints: { unique: true }
+              - column:
+                  name: situacao
+                  type: varchar(10)
+                  constraints: { nullable: false }
+              - column:
+                  name: status_baixa
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints: { nullable: false }
+              - column:
+                  name: observacao
+                  type: varchar(500)
+              - column:
+                  name: imagem
+                  type: varchar(255)
+              - column:
+                  name: material_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_material(id)
+                    foreignKeyName: fk_bem_material
+              - column:
+                  name: modelo_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_modelo(id)
+                    foreignKeyName: fk_bem_modelo
+              - column:
+                  name: fornecedor_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_fornecedor(id)
+                    foreignKeyName: fk_bem_fornecedor
+              - column:
+                  name: local_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_local(id)
+                    foreignKeyName: fk_bem_local
+              - column:
+                  name: coordenada_lat
+                  type: double precision
+              - column:
+                  name: coordenada_lon
+                  type: double precision
+
+  - changeSet:
+      id: patrimonio-2
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: transferencia_bem
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_transferencia_bem
+              - column:
+                  name: local_origem_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_local(id)
+                    foreignKeyName: fk_transferencia_local_origem
+              - column:
+                  name: local_destino_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: catalogo_local(id)
+                    foreignKeyName: fk_transferencia_local_destino
+              - column:
+                  name: coordenada_origem_lat
+                  type: double precision
+              - column:
+                  name: coordenada_origem_lon
+                  type: double precision
+              - column:
+                  name: coordenada_destino_lat
+                  type: double precision
+              - column:
+                  name: coordenada_destino_lon
+                  type: double precision
+              - column:
+                  name: data
+                  type: date
+                  constraints: { nullable: false }
+              - column:
+                  name: usuario_id
+                  type: bigint
+                  constraints: { nullable: false }
+        - createIndex:
+            tableName: transferencia_bem
+            indexName: idx_transferencia_bem_id
+            columns:
+              - column:
+                  name: bem_id
+
+  - changeSet:
+      id: patrimonio-3
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: baixa_bem
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_baixa_bem
+              - column:
+                  name: data
+                  type: date
+                  constraints: { nullable: false }
+              - column:
+                  name: hora
+                  type: time
+                  constraints: { nullable: false }
+              - column:
+                  name: usuario_id
+                  type: bigint
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: patrimonio-4
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: parametro_depreciacao
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_param_dep_bem
+              - column:
+                  name: valor_aquisicao
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: valor_residual
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: vida_util_meses
+                  type: integer
+                  constraints: { nullable: false }
+              - column:
+                  name: inicio_depreciacao
+                  type: varchar(7)
+                  constraints: { nullable: false }
+
+  - changeSet:
+      id: patrimonio-5
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: lancamento_depreciacao
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_lanc_dep_bem
+              - column:
+                  name: competencia
+                  type: varchar(7)
+                  constraints: { nullable: false }
+              - column:
+                  name: valor_depreciado_periodo
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: depreciacao_acumulada
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: valor_contabil_liquido
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+        - addUniqueConstraint:
+            tableName: lancamento_depreciacao
+            columnNames: bem_id, competencia
+            constraintName: uq_lancamento_bem_competencia

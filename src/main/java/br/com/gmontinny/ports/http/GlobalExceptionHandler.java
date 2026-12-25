@@ -1,0 +1,75 @@
+package br.com.gmontinny.ports.http;
+
+import br.com.gmontinny.application.catalogo.CatalogoService;
+import br.com.gmontinny.application.identity.AccountService;
+import br.com.gmontinny.application.identity.AuthService;
+import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import jakarta.persistence.OptimisticLockException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.net.URI;
+import java.util.stream.Collectors;
+
+@RestControllerAdvice
+class GlobalExceptionHandler {
+
+    @ExceptionHandler(AuthService.InvalidCredentials.class)
+    ProblemDetail invalidCredentials() {
+        return problem(HttpStatus.UNAUTHORIZED, "credenciais-invalidas", "Credenciais inválidas");
+    }
+
+    @ExceptionHandler(AccountController.AccessDeniedException.class)
+    ProblemDetail accessDenied() {
+        return problem(HttpStatus.FORBIDDEN, "acesso-negado", "Acesso negado");
+    }
+
+    @ExceptionHandler({AccountService.AccountNotFound.class, AccountService.RoleNotFound.class,
+            AccountService.RecursoNotFound.class, AccountService.PermissaoNotFound.class,
+            CatalogoService.RecursoNaoEncontrado.class,
+            PatrimonioService.BemNaoEncontrado.class,
+            PatrimonioService.RecursoNaoEncontrado.class})
+    ProblemDetail notFound(RuntimeException ex) {
+        return problem(HttpStatus.NOT_FOUND, "nao-encontrado", ex.getMessage());
+    }
+
+    @ExceptionHandler(PatrimonioService.BemJaCadastrado.class)
+    ProblemDetail conflict(PatrimonioService.BemJaCadastrado ex) {
+        return problem(HttpStatus.CONFLICT, "ja-cadastrado", ex.getMessage());
+    }
+
+    @ExceptionHandler(OptimisticLockException.class)
+    ProblemDetail conflict() {
+        return problem(HttpStatus.CONFLICT, "conflito-versao",
+                "O recurso foi modificado por outra operação. Recarregue e tente novamente.");
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail validationError(MethodArgumentNotValidException ex) {
+        var fields = ex.getBindingResult().getFieldErrors().stream()
+                .map(e -> e.getField() + ": " + e.getDefaultMessage())
+                .collect(Collectors.joining(", "));
+        var pd = problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", "Dados de entrada inválidos");
+        pd.setProperty("campos", fields);
+        return pd;
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    ProblemDetail illegalState(IllegalStateException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "operacao-invalida", ex.getMessage());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    ProblemDetail illegalArgument(IllegalArgumentException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", ex.getMessage());
+    }
+
+    private ProblemDetail problem(HttpStatus status, String type, String detail) {
+        var pd = ProblemDetail.forStatusAndDetail(status, detail);
+        pd.setType(URI.create("https://gmontinny.com/erros/" + type));
+        return pd;
+    }
+}

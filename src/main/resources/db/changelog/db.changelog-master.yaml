@@ -1,0 +1,279 @@
+databaseChangeLog:
+  - changeSet:
+      id: auth-1
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: auth_user
+            columns:
+              - column:
+                  name: id
+                  type: varchar(36)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: cpf
+                  type: varchar(11)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: password_hash
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: active
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - createTable:
+            tableName: auth_refresh_token
+            columns:
+              - column:
+                  name: token_hash
+                  type: varchar(64)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    references: auth_user(id)
+                    foreignKeyName: fk_refresh_user
+              - column:
+                  name: expires_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: revoked
+                  type: boolean
+                  constraints:
+                    nullable: false
+  - changeSet:
+      id: auth-permission-1
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: auth_permission
+            columns:
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    references: auth_user(id)
+                    foreignKeyName: fk_permission_user
+                    primaryKey: true
+                    primaryKeyName: pk_auth_permission
+              - column:
+                  name: resource
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    primaryKey: true
+                    primaryKeyName: pk_auth_permission
+              - column:
+                  name: can_create
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: can_read
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: can_update
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: can_delete
+                  type: boolean
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: auth-2
+      author: gmontinny
+      changes:
+        - addColumn:
+            tableName: auth_user
+            columns:
+              - column:
+                  name: nome
+                  type: varchar(100)
+                  constraints:
+                    nullable: false
+                  defaultValue: ''
+              - column:
+                  name: email
+                  type: varchar(150)
+                  constraints:
+                    nullable: false
+                    unique: true
+                  defaultValue: ''
+              - column:
+                  name: imagem
+                  type: varchar(255)
+              - column:
+                  name: data_cadastro
+                  type: date
+                  constraints:
+                    nullable: false
+                  defaultValueDate: '2000-01-01'
+        - createTable:
+            tableName: auth_role
+            columns:
+              - column:
+                  name: id
+                  type: integer
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: nome
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: descricao
+                  type: varchar(150)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addColumn:
+            tableName: auth_user
+            columns:
+              - column:
+                  name: role_id
+                  type: integer
+                  constraints:
+                    nullable: true
+                    references: auth_role(id)
+                    foreignKeyName: fk_user_role
+        - createTable:
+            tableName: auth_recurso
+            columns:
+              - column:
+                  name: id
+                  type: integer
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: nome
+                  type: varchar(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: descricao
+                  type: varchar(150)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ordem
+                  type: integer
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: icone
+                  type: varchar(64)
+              - column:
+                  name: url
+                  type: varchar(255)
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: auth-3
+      author: gmontinny
+      changes:
+        - dropTable:
+            tableName: auth_permission
+        - createTable:
+            tableName: auth_permissao
+            columns:
+              - column:
+                  name: user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    references: auth_user(id)
+                    foreignKeyName: fk_permissao_user
+                    primaryKey: true
+                    primaryKeyName: pk_auth_permissao
+              - column:
+                  name: recurso_id
+                  type: integer
+                  constraints:
+                    nullable: false
+                    references: auth_recurso(id)
+                    foreignKeyName: fk_permissao_recurso
+                    primaryKey: true
+                    primaryKeyName: pk_auth_permissao
+              - column:
+                  name: pode_inserir
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pode_consultar
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pode_alterar
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: pode_excluir
+                  type: boolean
+                  defaultValueBoolean: false
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+
+  - include:
+      file: classpath:db/changelog/catalogo.yaml
+
+  - include:
+      file: classpath:db/changelog/patrimonio.yaml

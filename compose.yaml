@@ -1,0 +1,57 @@
+services:
+  app:
+    build: .
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:?Informe POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:?Informe POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Informe POSTGRES_PASSWORD}
+      SPRING_DATA_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME:?Informe MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD:?Informe MONGO_ROOT_PASSWORD}@mongodb:27017/${MONGO_DATABASE:?Informe MONGO_DATABASE}?authSource=admin
+      SPRING_DATA_REDIS_HOST: redis
+      AUTH_JWT_SECRET_BASE64: ${AUTH_JWT_SECRET_BASE64:?Informe AUTH_JWT_SECRET_BASE64}
+      SPRING_DOCKER_COMPOSE_ENABLED: 'false'
+      SPRING_CLOUD_VAULT_ENABLED: 'false'
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_started
+      redis:
+        condition: service_started
+  mongodb:
+    image: 'mongo:8.0'
+    environment:
+      MONGO_INITDB_DATABASE: ${MONGO_DATABASE:?Informe MONGO_DATABASE}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Informe MONGO_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Informe MONGO_ROOT_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+  postgres:
+    image: 'postgis/postgis:17-3.5'
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Informe POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Informe POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:?Informe POSTGRES_USER}
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+  vault:
+    image: 'hashicorp/vault:1.17'
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: ${VAULT_TOKEN:dev-token}
+      VAULT_DEV_LISTEN_ADDRESS: '0.0.0.0:8200'
+    ports:
+      - '127.0.0.1:8200:8200'
+  redis:
+    image: 'redis:7.4'
+
+volumes:
+  mongo-data:
+  postgres-data:

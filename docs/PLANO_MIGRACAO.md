@@ -1,0 +1,400 @@
+# Plano de Migração — Sistema Patrimônio (Back-End)
+
+## 1. Contexto e Objetivo
+Realizar a migração do sistema legado **Patrimônio**, localizado em `C:\projeto-eclipse\patrimonio`, para uma nova arquitetura **Back-End RESTful** baseada em **Java 25** e **Spring Boot 4.x**, seguindo **Domain-Driven Design (DDD)** e **Nível de Maturidade 3 de Richardson (HATEOAS)**, com abrangência **nacional (Multi-Ente / Multi-UF)** aderente às normas brasileiras de contabilidade pública (**NBC TSP 07**, **MCASP/STN**, **PCASP**) e arquitetura plugável para prestação de contas a Tribunais de Contas (iniciando pelo **APLIC / TCE-MT**).
+
+- **Escopo:** Exclusivamente Back-End (APIs, domínio, persistência, segurança, auditoria, prestação de contas, documentação e infraestrutura containerizada).
+- **Front-End:** Será desenvolvido por outra equipe. Portanto, os contratos (payloads de Request/Response, códigos HTTP, links HATEOAS, formatos de erro e documentação Swagger/OpenAPI) devem ser rigorosamente padronizados, previsíveis e bem documentados.
+
+---
+
+## 2. Regras Inegociáveis para Agentes de IA (Guardrails)
+
+1. **PROIBIÇÃO ABSOLUTA DE DOWNGRADE:**
+   - **Nunca** realizar downgrade de versões (Java 25, Spring Boot 4.x, dependências, banco de dados ou recursos de segurança) sem **autorização explícita do programador responsável**.
+   - Caso ocorra incompatibilidade de biblioteca com Java 25 ou Spring Boot 4.x, o agente deve **interromper a alteração**, documentar o erro exato e propor alternativas compatíveis ao responsável antes de prosseguir.
+2. **Integridade de Dados em Primeiro Lugar:**
+   - Nenhum endpoint pode aceitar dados sem validação sintática (Bean Validation) e validação semântica/regras de negócio (Domínio).
+3. **Sem Vazamento de Modelo Interno:**
+   - Entidades de domínio/JPA nunca devem ser expostas diretamente nos controllers. Utilizar sempre DTOs de `Request` e `Response` com camada dedicada de `Mappers`.
+4. **Sem Segredos em Código ou Versionamento:**
+   - Credenciais, chaves JWT, senhas de banco e tokens devem ser externalizados via variáveis de ambiente e gerenciados/criptografados pelo **HashiCorp Vault**.
+5. **Fidelidade às Regras do Legado:**
+   - Antes de implementar qualquer módulo, analisar o código correspondente em `C:\projeto-eclipse\patrimonio` para preservar regras de negócio, fluxos e modelo de permissões.
+
+---
+
+## 3. Stack Tecnológica Alvo e Responsabilidades
+
+| Tecnologia | Papel na Arquitetura |
+| :--- | :--- |
+| **Java 25** | Linguagem base (recursos modernos: Records, Pattern Matching, Virtual Threads quando aplicável). |
+| **Spring Boot 4.x** | Framework principal da aplicação. |
+| **Spring Security + JWT** | Autenticação stateless (Access Token + Refresh Token) e autorização baseada em usuários, roles e permissões. |
+| **Spring HATEOAS** | Hipermídia nas respostas para atingir **Nível 3 de Maturidade REST**. |
+| **Jakarta Validation** | Validação declarativa e customizada nos payloads de entrada. |
+| **Mappers (Request/Response)** | Conversão isolada entre DTOs de entrada/saída e modelos de domínio/entidades (ex.: MapStruct). |
+| **PostgreSQL + PostGIS** | Banco de dados relacional principal (dados transacionais e segurança) com extensão espacial **PostGIS** para georreferenciamento de bens alocados e transferidos (integrado via Hibernate Spatial / JTS). |
+| **Liquibase** | Versionamento e migração controlada de schema do PostgreSQL (nunca usar `ddl-auto: update` em produção). |
+| **Redis** | Cache distribuído, controle de Rate Limit e gerenciamento de estado efêmero de tokens (revogação/sessões). |
+| **MongoDB** | Armazenamento orientado a documentos para trilhas de **auditoria e eventos**. |
+| **Spring AOP + Events** | Interceptação desacoplada de operações e captura de eventos para gravação de auditoria no MongoDB. |
+| **Rate Limiting** | Proteção dos endpoints contra abuso e sobrecarga (integrado ao Redis, ex.: Bucket4j). |
+| **Swagger / OpenAPI 3** | Documentação interativa dos endpoints, schemas, autenticação e respostas de erro (Springdoc). |
+| **HashiCorp Vault** | Cofre de segredos e criptografia de informações sensíveis e variáveis de ambiente. |
+| **Docker & Docker Compose** | Empacotamento da aplicação e orquestração local/homologação de toda a stack. |
+
+---
+
+## 4. Diretrizes Arquiteturais Obrigatórias
+
+### 4.1 Arquitetura DDD (Domain-Driven Design)
+Estruturar o projeto por **Bounded Contexts** (identificados a partir do legado) com separação clara de camadas:
+- **`domain`:** Entidades, Agregados, Value Objects, Domain Events, exceções de domínio e interfaces de repositório (sem acoplamento indevido a detalhes de transporte HTTP).
+- **`application`:** Use Cases / Application Services, orquestração transacional, publicação de eventos e contratos de entrada/saída.
+- **`infrastructure`:** Implementação de repositórios (JPA/PostgreSQL, MongoDB, Redis), segurança (JWT/SecurityFilterChain), AOP de auditoria, clientes externos, integração com Vault e Rate Limit.
+- **`interfaces` (ou `api` / `web`):** Controllers REST, DTOs (`Request` / `Response`), Mappers, Assemblers HATEOAS, validadores customizados e `@RestControllerAdvice`.
+
+### 4.2 REST Nível de Maturidade 3 (Richardson)
+- Recursos bem nomeados (substantivos no plural, versionamento de API ex.: `/api/v1/...`).
+- Verbos HTTP corretos (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) e status codes precisos (`200`, `201` + `Location`, `204`, `400`, `401`, `403`, `404`, `409`, `422`, `429`).
+- **HATEOAS obrigatório:** respostas devem incluir links navegáveis (`_links` com `self`, ações permitidas ao contexto/permissão, paginação `first/prev/next/last`).
+
+### 4.3 Versionamento de Models, Entidades e Schema
+- **Entidades / Persistência:** Controle de concorrência otimista obrigatório (`@Version`) para impedir sobrescrita silenciosa de dados.
+- **Schema de Banco:** Todo ajuste estrutural deve gerar um changeset versionado no **Liquibase**.
+- **Contratos da API:** Versionamento explícito de endpoints/DTOs para permitir evolução sem quebrar o Front-End.
+
+### 4.4 Tratamento Inteligente de Exceções
+- Centralizar via `@RestControllerAdvice` seguindo o padrão **RFC 9457 (`ProblemDetail`)**.
+- Mapear de forma semântica e segura (sem expor stack traces):
+  - Erros de validação de campos (`400` / `422` com lista detalhada de campo + motivo).
+  - Violação de regras de negócio / estado inválido (`409` / `422`).
+  - Conflito de versão/concorrência otimista (`409 Conflict`).
+  - Falhas de autenticação e permissão (`401` / `403`).
+  - Recurso inexistente (`404`).
+  - Excesso de requisições (`429 Too Many Requests` + cabeçalho `Retry-After`).
+
+### 4.5 Segurança (Spring Security + JWT + Refresh Token)
+- Modelar tabelas equivalentes ao sistema legado: **Usuários**, **Roles**, **Permissões** (níveis de acesso granulares) e controle de **Refresh Tokens**.
+- **Access Token (JWT):** Curta duração, assinado com chave gerenciada via Vault, contendo claims mínimas necessárias.
+- **Refresh Token:** Rotação de token a cada renovação, detecção de reutilização indevida e revogação imediata no logout ou comprometimento.
+- Autorização declarativa por endpoint/método (`@PreAuthorize`) refletindo exatamente as permissões do legado.
+
+### 4.6 Auditoria com AOP + Eventos + MongoDB
+- Utilizar **Spring AOP** (ex.: anotação customizada `@Auditable` + `@Aspect`) combinada com publicação de eventos de domínio/aplicação (`ApplicationEventPublisher` + `@TransactionalEventListener`).
+- Registrar no **MongoDB** apenas após confirmação relevante (ou registrar tentativas falhas de segurança/acesso conforme política): usuário autenticado, ação, recurso, identificador, timestamp, payload resumido (antes/depois, mascarando dados sensíveis), IP/User-Agent e `correlationId`.
+- Garantir que falhas momentâneas de auditoria não corrompam a consistência transacional sem estratégia explícita de fallback/log estruturado.
+
+### 4.7 Uso Adequado do Redis no Ciclo de Vida do Spring
+Alinhar cada uso do Redis ao ponto correto do ciclo de vida do Spring:
+- **Filtros HTTP (`OncePerRequestFilter`):** Verificação de **Rate Limit** e checagem de blacklist/revogação de tokens antes de atingir a camada de domínio.
+- **Camada de Aplicação/Serviço (Spring Cache Abstraction):** `@Cacheable`, `@CachePut`, `@CacheEvict` com TTL explícito, prefixos versionados e serialização consistente para dados de alta leitura e baixa volatilidade (ex.: tabelas auxiliares, permissões de usuário).
+- **Ciclo de Vida de Beans:** Configuração limpa de `RedisConnectionFactory` e `CacheManager`, garantindo shutdown gracioso e resiliência caso o cache esteja indisponível.
+
+### 4.8 Infraestrutura, Variáveis de Ambiente e Vault
+- **Dockerfile** multi-stage otimizado para Java 25 (imagem enxuta, usuário não-root, healthcheck).
+- **Docker Compose** orquestrando: Aplicação Back-End, PostgreSQL com **PostGIS** (imagem `postgis/postgis` compatível com a versão atual do PostgreSQL, sem downgrade), MongoDB, Redis e HashiCorp Vault.
+- Todas as configurações sensíveis injetadas via **variáveis de ambiente** integradas ao **Vault** (Spring Cloud Vault / Transit ou KV engine) para criptografia e gestão segura.
+
+### 4.9 Depreciação de Bens Patrimoniais
+- **Modelagem DDD e Regras Contábeis:** Modelar parâmetros de depreciação no domínio (valor de aquisição, valor residual, vida útil em meses/anos, taxa anual/mensal, data de início de depreciação e método de depreciação — iniciando pelo método linear/quotas constantes com arquitetura extensível via Strategy).
+- **Histórico Imutável e Idempotência:** Persistir cada apuração/lançamento de depreciação por competência (ex.: `ano/mês`, valor depreciado no período, depreciação acumulada e valor contábil líquido) com `@Version` e chave única por `(bem_id, competencia)` para impedir depreciação duplicada.
+- **Invariantes de Domínio:**
+  - Bens baixados ou que já atingiram o valor residual não devem sofrer novas depreciações.
+  - O valor contábil líquido nunca pode ficar abaixo do valor residual definido.
+  - Eventos de domínio (ex.: `BemDepreciadoEvent`) devem ser publicados e auditados via AOP no MongoDB.
+- **Operações e Contratos:** Disponibilizar endpoints REST Nível 3 (HATEOAS) para simulação, consulta de histórico/extrato contábil e execução de apuração (sob demanda protegida por `@PreAuthorize` e/ou job agendado), totalmente validados e documentados no Swagger.
+
+### 4.10 Georreferenciamento de Bens (Alocação e Transferência com PostGIS)
+- **Extensão PostGIS no PostgreSQL:** Habilitar o plugin espacial via changeset **Liquibase** (`CREATE EXTENSION IF NOT EXISTS postgis;`) e utilizar imagem Docker com PostGIS no `compose.yaml` (mantendo PostgreSQL 17+, sem downgrade).
+- **Armazenamento e Indexação Espacial:** Utilizar colunas espaciais nativas (`geometry(Point, 4326)` ou `geography(Point, 4326)` — SRID 4326 / WGS 84) com índices espaciais `GIST` para consultas eficientes de proximidade (raio), área (bounding box/polígono) e agrupamento geográfico.
+- **Rastreamento de Alocação e Transferência:**
+  - Toda **alocação** de bem deve registrar o ponto georreferenciado vinculado ao `Local`/`Setor`.
+  - Toda **transferência** (movimentação) deve registrar coordenadas de origem e destino, data/hora, responsável e motivo, preservando o histórico geoespacial completo da trajetória do bem.
+- **Validação e Contratos da API:**
+  - Modelar `CoordenadaGeografica` como Value Object imutável no domínio, validando rigorosamente os limites (`latitude` entre `-90.0` e `90.0`; `longitude` entre `-180.0` e `180.0`).
+  - Expor contratos limpos e padronizados (coordenadas estruturadas e/ou compatíveis com GeoJSON) documentados no Swagger para fácil consumo por mapas no Front-End.
+  - Auditar toda alteração de alocação/transferência georreferenciada via AOP + MongoDB.
+- **Estratégia de Testes:** Manter testes unitários rápidos para validações de domínio/Value Objects e utilizar testes de integração com **PostgreSQL + PostGIS** (ex.: Testcontainers) para validar migrations Liquibase, tipos geométricos e consultas espaciais reais.
+
+### 4.11 Conformidade Pública Nacional (Multi-Ente, NBC TSP 07, MCASP e PCASP)
+Para atender **qualquer Estado ou Município brasileiro** sem acoplar regras regionais no domínio, o núcleo patrimonial deve seguir as normas federais (STN/CFC/Lei nº 4.320/1964) com parametrização por ente:
+- **Hierarquia Multi-Ente / Multi-UF:** `Ente` (UF, código IBGE, esfera `FEDERAL | ESTADUAL | MUNICIPAL`, CNPJ) → `UnidadeGestora (UG)` → `Secretaria` → `Setor` → `Local`.
+- **Incorporação e Lastro Contábil:** Registrar tipo de ingresso (`COMPRA`, `DOACAO`, `CESSAO`, `PERMUTA`, `TRANSFERENCIA_EXTERNA`, `FABRICACAO_PROPRIA`, `COMODATO`), data de incorporação, número do empenho, nota fiscal/documento hábil, processo administrativo/licitatório e vínculo de `Grupo`/`Subgrupo` com a **conta contábil PCASP**.
+- **Estado de Conservação e Inservibilidade:** Classificar bens quanto ao estado físico (`OTIMO`, `BOM`, `REGULAR`, `PRECARIO`) e à inservibilidade para desfazimento (`OCIOSO`, `RECUPERAVEL`, `ANTIECONOMICO`, `IRRECUPERAVEL` — padrão Decreto Federal nº 9.373/2018 e decretos estaduais equivalentes, como o Decreto MT nº 194/2015).
+- **Guarda Patrimonial e Termo de Responsabilidade:** Vincular cada bem ativo a um **servidor guardião** (CPF/matrícula), emitir e versionar histórico de **Termos de Responsabilidade** e controlar transferências com responsável origem → destino e fluxo de aceite (`EM_TRANSITO` → `RECEBIDA` / `RECUSADA`).
+- **Baixa Formalizada e Proibição de Exclusão Física:** Bem tombado **nunca** deve sofrer exclusão física (`DELETE`). Toda saída exige baixa formal com motivo/modalidade (`ALIENACAO_LEILAO`, `DOACAO`, `PERMUTA`, `INUTILIZACAO`, `EXTRAVIO_FURTO`, `SINISTRO`, `TRANSFERENCIA_EXTERNA`), número de processo administrativo, laudo/ata da comissão, referência a B.O./sindicância quando aplicável e registro do valor contábil baixado.
+- **Depreciação, Reavaliação e Impairment (NBC TSP 07):**
+  - Tabela padrão de vida útil e valor residual por conta PCASP/subgrupo parametrizável por `Ente` (evitando regras hardcoded por UF).
+  - Indicador de bem **depreciável vs. não depreciável** (bens culturais, históricos, obras de arte, terrenos).
+  - **Fechamento mensal em lote** por Unidade Gestora/Secretaria e ajuste de arredondamento de centavos na última parcela para fechamento exato no valor residual.
+  - Suporte a **reavaliação** e **redução ao valor recuperável (impairment)** com recálculo prospectivo da base depreciável.
+- **Inventário Físico-Financeiro Anual:** Módulo próprio para campanhas anuais de inventário, nomeação de **Comissão de Inventário** (portaria e membros), conferência *in loco* (`ENCONTRADO`, `NAO_LOCALIZADO`, `OUTRO_SETOR`, `SEM_TOMBAMENTO`), tratamento de divergências e relatório de conciliação **Físico × Contábil**.
+- **Segurança de Autoria em Operações Críticas:** Em qualquer movimentação, baixa, depreciação, inventário ou remessa, o identificador do operador (`usuarioId`) deve ser extraído **exclusivamente do token JWT autenticado**, jamais confiado ao payload enviado pelo cliente.
+- **Extensibilidade para Bens Imóveis:** Quando o escopo incluir imóveis, estender o modelo sem quebrar bens móveis com matrícula cartorária, inscrição imobiliária/SIGEF e geometria `MultiPolygon` (SRID 4326) no PostGIS.
+
+### 4.12 Prestação de Contas Plugável por TCE/UF (Ports & Adapters — Padrão Nacional + APLIC TCE-MT)
+As regras de prestação de contas aos Tribunais de Contas Estaduais (ex.: **APLIC/TCE-MT**, **AUDESP/TCE-SP**, **SICOM/TCE-MG**, **e-Sfinge/TCE-SC**, **SAGRES**) e conciliação com ERPs contábeis (**FIPLAN**, **SIAFEM**, **SIAFI**) devem ficar isoladas em um Bounded Context dedicado (`integracao` / `prestacao-contas`), **sem contaminar o domínio patrimonial**:
+- **Porta Agnóstica + Registry:** Definir interface `ExportadorTcePort` na camada de aplicação e um `TceExporterRegistry` na infraestrutura que resolve o adaptador pelo par `(tceCodigo, layoutVersao)`.
+- **Tabela de De-Para Parametrizável (`tce_mapeamento_dominio`):** Traduzir enums internos do domínio (motivos de baixa, tipos de incorporação, situações, contas) para os códigos exigidos por cada TCE e exercício, permitindo atualizar leiautes anuais sem alterar regras de negócio.
+- **Rastreabilidade de Remessas (`RemessaTce`):** Registrar cada lote gerado com `enteId`, `unidadeGestoraId`, `tceCodigo`, `layoutVersao`, `competencia`, `tipoCarga` (`CARGA_INICIAL`, `MENSAL`, `INVENTARIO_ANUAL`, `RETIFICADORA`), status (`PRE_VALIDADA`, `GERADA_VALIDADA`, `ENVIADA`, `ACEITA`, `REJEITADA`), hash SHA-256 do pacote, protocolo de envio e auditoria no MongoDB.
+- **Adaptador Nacional (`NACIONAL_MCASP`):** Exportação padronizada (JSON/CSV) consolidada por conta PCASP e Unidade Gestora para conciliação contábil e integração com ERPs financeiros em qualquer UF.
+- **Primeiro Adaptador Estadual Oficial — APLIC (`MT_APLIC`):**
+  - Motor de **pré-validação** que detecta inconsistências antes da geração da carga e retorna críticas com links **HATEOAS** apontando diretamente ao bem/registro a corrigir.
+  - Geração dos arquivos XML/ZIP conforme o leiaute oficial do exercício do **TCE-MT**.
+  - **Validação obrigatória contra os XSDs oficiais** do APLIC antes de liberar o pacote para download/transmissão.
+  - Controle de protocolo e geração de remessas retificadoras vinculadas à remessa original.
+
+---
+
+## 5. Etapas Ordenadas de Execução (Roadmap para Agentes)
+
+> **Instrução ao Agente:** Execute as fases em ordem. Não avance para a próxima fase sem validar todos os entregáveis da fase atual. Em qualquer dúvida de regra de negócio do legado ou conflito de versão, pausar e consultar o responsável.
+
+### Fase 0 — Descoberta e Mapeamento do Legado ✅
+- **Entrada:** Código-fonte atual em `C:\projeto-eclipse\patrimonio`.
+- **Ações:**
+  1. Inventariar módulos, entidades, relacionamentos de banco, regras de negócio e endpoints/telas existentes.
+  2. Mapear integralmente o modelo legado de autenticação e autorização (usuários, perfis/roles, permissões e níveis de acesso).
+  3. Definir os **Bounded Contexts** (DDD), Agregados principais e eventos de domínio que exigem auditoria.
+  4. Documentar o mapa de migração e validar com o programador responsável.
+- **Entregável:** Documento de arquitetura e mapeamento Legado -> Novo Domínio DDD.
+- **Concluído:**
+  - Analisados `Usuario.java`, `Permissao.java`, `Tabela.java` do legado.
+  - Bounded Contexts definidos: `identity` (auth/accounts) e `catalogo` (Material, Modelo, Local, Subgrupo, Marca, Setor).
+  - Modelo de permissões espelhado: `auth_role` ← `tipousuario`, `auth_recurso` ← `Tabela`, `auth_permissao` ← `Permissao`.
+
+### Fase 1 — Bootstrap do Projeto, Infraestrutura e Vault ✅
+- **Ações:**
+  1. Inicializar projeto **Spring Boot 4.x** com **Java 25** e estrutura de pacotes DDD.
+  2. Configurar `Dockerfile` e `docker-compose.yml` contendo PostgreSQL, MongoDB, Redis e HashiCorp Vault.
+  3. Configurar variáveis de ambiente e integração do Spring com o **Vault** (criptografia e resolução de segredos).
+  4. Configurar **Liquibase** (changelog master e estrutura por release/versão) e conectividade validada com PostgreSQL, MongoDB e Redis.
+- **Checkpoint:** Aplicação sobe via Docker Compose conectada a todos os serviços sem segredos hardcoded e sem downgrades.
+- **Concluído:**
+  - `compose.yaml`: PostgreSQL 17, MongoDB 8.0, Redis 7.4, Vault 1.17 (dev mode), serviço `app` com todas as variáveis de ambiente e `depends_on` corretos.
+  - `.env` / `.env.example` com todas as variáveis documentadas (JWT secret gerado via `openssl rand -base64 32`).
+  - `build.gradle`: Spring Boot 4.2.1, Java 25, todas as dependências sem downgrade.
+  - LiquiBase com changesets versionados: `db.changelog-master.yaml` (identidade) + `catalogo.yaml` (catálogo).
+  - `Dockerfile` multi-stage (JDK 25 → JRE 25), usuário não-root `uid 10001`.
+
+### Fase 2 — Fundação Transversal da API ✅
+- **Ações:**
+  1. Implementar o tratamento global inteligente de exceções (`@RestControllerAdvice` + `ProblemDetail`).
+  2. Configurar **Swagger / OpenAPI 3** com suporte a Bearer JWT, agrupamento por módulo e exemplos padronizados de erro.
+  3. Definir abstrações base para:
+     - Entidades versionadas (`@Version`, metadados de criação/atualização).
+     - DTOs `Request`/`Response` + camada de `Mappers`.
+     - Validadores padrão e customizados (Jakarta Validation).
+     - Assemblers **HATEOAS** (Nível 3 REST) e paginação padronizada.
+- **Checkpoint:** Endpoint de health/exemplo respondendo com HATEOAS, validação ativa, erro RFC 9457 e visível no Swagger.
+- **Concluído:**
+  - `GlobalExceptionHandler`: `ProblemDetail` RFC 9457 com `type` URI para todos os erros (401, 403, 404, 409, 422).
+  - `MethodArgumentNotValidException` → 422 com lista de campos inválidos na propriedade `campos`.
+  - `OptimisticLockException` → 409 centralizado no handler (removido dos controllers individuais).
+  - SpringDoc OpenAPI 3 configurado em `/swagger-ui.html`.
+  - Todos os DTOs com Bean Validation (`@NotBlank`, `@Email`, `@Size`, `@NotNull`).
+  - Respostas HATEOAS com `_links` em todos os endpoints (self, ações relacionadas).
+
+### Fase 3 — Segurança, Identidade e Permissões ✅
+- **Ações:**
+  1. Criar changesets Liquibase para as tabelas de `usuarios`, `roles`, `permissoes`, relacionamentos e `refresh_tokens` (espelhando o legado).
+  2. Configurar `SecurityFilterChain` stateless com **Spring Security**.
+  3. Implementar geração, validação, renovação (Refresh Token com rotação) e revogação de **JWT** (chaves gerenciadas pelo Vault; estado de revogação integrado ao Redis).
+  4. Implementar endpoints de autenticação (`/auth/login`, `/auth/refresh`, `/auth/logout`) e CRUD/gestão de usuários, roles e permissões.
+- **Checkpoint:** Testes automatizados validando 401, 403, expiração de access token, rotação/revogação de refresh token e acesso por permissão.
+- **Concluído:**
+  - LiquiBase changesets: `auth-1` (estrutura base) → `auth-2` (expande `auth_user`, cria `auth_role` e `auth_recurso`) → `auth-3` (recria `auth_permissao` com FK para `auth_recurso`).
+  - `SecurityFilterChain` stateless com JWT filter + `@EnableMethodSecurity`.
+  - `AuthService`: login (CPF+senha), refresh (rotação atômica), logout (blacklist Redis), validateAccessToken (verifica versão do usuário).
+  - `AccountService`: CRUD completo de usuários, roles, recursos e permissões. `allowedByNome()` para SpEL do `@PreAuthorize`.
+  - `AccountController` e `AuthController` com todos os endpoints e HATEOAS.
+  - `@PreAuthorize("@accountService.allowedByNome(...)")` em todos os endpoints protegidos.
+  - Testes: 10/10 passando (H2 em memória, sem Docker).
+
+### Fase 4 — Redis no Ciclo de Vida, Rate Limiting e Auditoria (AOP + MongoDB) ✅
+- **Ações:**
+  1. Implementar **Rate Limiting** via filtro no pipeline do Spring integrado ao Redis (com políticas por IP/usuário/endpoint e resposta `429`).
+  2. Configurar estratégia de **Cache Redis** no Spring (`CacheManager`, TTLs e política de invalidação).
+  3. Implementar módulo de **Auditoria** usando **Spring AOP** + captura de eventos persistidos no **MongoDB** (coleções indexadas por data, usuário, entidade e ação).
+- **Checkpoint:** Chamadas autenticadas geram registros de auditoria no MongoDB; excesso de chamadas dispara `429`; consultas elegíveis utilizam cache Redis corretamente.
+- **Concluído:**
+  - `RedisConfig`: `RedisCacheManager` com TTLs por cache (1h catálogo/roles/recursos, 5min permissões). `NoOpCacheManager` fallback via `@ConditionalOnMissingBean`. `@ConditionalOnBean(RedisConnectionFactory.class)` em todos os beans Redis.
+  - `RateLimitFilter` (`OncePerRequestFilter`): `LettuceBasedProxyManager` (Bucket4j + Redis), 100 req/min por IP, resposta `429` com header `Retry-After`. Fail-open quando Redis indisponível (`@Nullable ProxyManager`).
+  - Blacklist de tokens: `AuthService.logout()` grava `blacklist:<token>` com TTL 900s. `validateAccessToken()` verifica blacklist. Fail-safe com try/catch.
+  - `@Cacheable`/`@CacheEvict` em `AccountService` (roles, recursos, permissões) e `CatalogoService` (todos os 6 agregados).
+  - `AuditAspect` + `@Auditable` + `AuditWriter`: eventos persistidos no MongoDB de forma assíncrona. Fail-safe com try/catch no writer.
+  - `SecurityConfiguration`: `rateLimitFilter` injetado via `@Lazy @Autowired` para evitar ciclo de dependência.
+  - Testes: 10/10 passando com Redis/MongoDB desabilitados (H2 + NoOpCacheManager + fail-open).
+
+### Fase 5 — Migração Incremental dos Domínios de Patrimônio ✅
+Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo completo:
+1. Criar Entidades/Agregados/Value Objects DDD com `@Version`.
+2. Criar changesets **Liquibase** correspondentes.
+3. Implementar Repositórios (PostgreSQL) e Use Cases com regras de negócio do legado.
+4. Criar DTOs (`Request`/`Response`), validações (Jakarta Validation), Mappers e Assemblers **HATEOAS**.
+5. Criar Controllers REST (Nível 3), aplicar segurança (`@PreAuthorize`), anotações de auditoria AOP, cache Redis (quando aplicável) e documentação **Swagger/OpenAPI** detalhada.
+6. Escrever testes unitários (domínio/regras) e testes de integração (endpoints, banco, validação, segurança e auditoria).
+
+**Bounded Contexts identificados no legado:**
+
+| Contexto | Agregados | Status |
+|---|---|---|
+| Catálogo — hierarquia base | Subgrupo, Marca, Setor, Material, Modelo, Local | ✅ Concluído |
+| Catálogo — hierarquia estendida | Grupo, Secretaria, Fornecedor | ✅ Concluído |
+| Catálogo — georreferenciamento | CoordenadaGeografica (Value Object), coordenada em Local | ✅ Concluído |
+| Patrimônio | BemPatrimonial, Transferencia, Baixa, Depreciacao | ✅ Concluído |
+
+**Catálogo — Concluído (hierarquia base):**
+- Domínio: `Subgrupo`, `Marca`, `Setor`, `Material` (→ Subgrupo), `Modelo` (→ Marca), `Local` (→ Setor) com validações de domínio e `@Version`.
+- LiquiBase: `catalogo.yaml` changeset `catalogo-1` com todas as tabelas base.
+- `JpaCatalogoStore` + `CatalogoService` com `@Cacheable`/`@CacheEvict` e `@Auditable`.
+- 6 controllers REST com HATEOAS, Bean Validation e `@PreAuthorize` (recurso `catalogo`).
+- Testes de domínio: `CadastroTests` (validações, reconstituição, imutabilidade).
+
+**Catálogo — Concluído (hierarquia estendida + PostGIS):**
+- Infraestrutura: `compose.yaml` atualizado para `postgis/postgis:17-3.5` (sem downgrade). `build.gradle` com `hibernate-spatial` + `jts-core:1.19.0`.
+- LiquiBase: changeset `catalogo-2` com `CREATE EXTENSION postgis` (`dbms: postgresql`, ignorado pelo H2), tabelas `catalogo_grupo`, `catalogo_secretaria`, `catalogo_fornecedor`, FK `grupo_id` em `catalogo_subgrupo`, FK `secretaria_id` em `catalogo_setor`, colunas `coordenada_lat`/`coordenada_lon` em `catalogo_local`.
+- Value Object `CoordenadaGeografica`: record imutável com validação de limites SRID 4326 (`lat ∈ [-90,90]`, `lon ∈ [-180,180]`).
+- Domínio: `Grupo`, `Secretaria`, `Fornecedor` (novos). `Subgrupo` atualizado com `grupoId`. `Setor` atualizado com `secretariaId`. `Local` atualizado com `CoordenadaGeografica` opcional.
+- Entidades JPA: `GrupoEntity`, `SecretariaEntity`, `FornecedorEntity` + entidades existentes atualizadas.
+- `CatalogoStore` + `JpaCatalogoStore` + `CatalogoService`: todos os novos agregados com `@Cacheable`/`@CacheEvict` e `@Auditable`. Método `georreferenciarLocal()` com validação via Value Object.
+- Controllers: `GrupoController`, `SecretariaController`, `FornecedorController` (novos). `LocalController` atualizado com `PATCH /{id}/coordenada` (Bean Validation: `@DecimalMin`/`@DecimalMax`).
+- `RedisConfig`: caches `grupos`, `secretarias`, `fornecedores` adicionados com TTL 1h.
+- Testes: 10/10 passando (H2 + `dbms: postgresql` no changeset PostGIS).
+
+**Patrimônio — Concluído (BemPatrimonial):**
+- Domínio: `BemPatrimonial` com `id` String (número do tombamento, PK definida pelo usuário), `situacao` (ATIVO/INATIVO), `statusBaixa`, FKs para `material`, `modelo`, `fornecedor`, `local`, `CoordenadaGeografica` opcional. Métodos: `baixar()`, `transferir()`, `atualizar()` com invariantes de domínio.
+- LiquiBase: `patrimonio.yaml` changeset `patrimonio-1` — tabela `bem_patrimonial` com todas as colunas e FKs.
+- `PatrimonioStore` + `JpaPatrimonioStore` + `PatrimonioService` com `@Auditable` em criar/alterar/remover.
+- `BemPatrimonialController`: GET/GET{id}/POST/PUT/DELETE com HATEOAS, Bean Validation, `@PreAuthorize` recurso `patrimonio`.
+- `GlobalExceptionHandler`: handlers para `BemNaoEncontrado`→404, `BemJaCadastrado`→409, `BemComBaixa`→422, `IllegalStateException`→422.
+- Testes: 8 testes unitários de domínio (`BemPatrimonialTests`). BUILD SUCCESSFUL — 18 testes passando.
+
+**Patrimônio — Concluído (Transferencia):**
+- Domínio: `Transferencia` imutável com `bemId`, `localOrigemId`, `localDestinoId`, `coordenadaOrigem`/`coordenadaDestino` (opcionais), `data`, `usuarioId`. Invariante: origem ≠ destino.
+- LiquiBase: changeset `patrimonio-2` — tabela `transferencia_bem` com FKs para `bem_patrimonial` e `catalogo_local` (origem e destino), índice em `bem_id`.
+- `PatrimonioStore` + `JpaPatrimonioStore`: `saveTransferencia` e `findTransferenciasByBem` (ordenado por data desc).
+- `PatrimonioService`: `transferirBem()` (captura origem do bem atual, chama `bem.transferir()`, persiste bem e evento) e `historicoTransferencias()`.
+- `TransferenciaController`: `GET /{bemId}/transferencias` (histórico) e `POST /{bemId}/transferencias` (executar transferência) com HATEOAS, Bean Validation, `@PreAuthorize` recurso `patrimonio`.
+- Testes: 6 testes unitários de domínio (`TransferenciaTests`). BUILD SUCCESSFUL — 24 testes passando.
+
+**Patrimônio — Concluído (Baixa):**
+- Domínio: `Baixa` imutável com `bemId`, `data`, `hora`, `usuarioId`. Legado preservado: `data`/`hora` capturadas no momento da operação; `validaBaixaPorPatrimonio` espelhado em `existsBaixaByBem` + `bem.baixar()` (invariante de duplicata no agregado).
+- LiquiBase: changeset `patrimonio-3` — tabela `baixa_bem` com FK para `bem_patrimonial`, constraint `unique` em `bem_id` (garantia de baixa única no banco).
+- `PatrimonioStore` + `JpaPatrimonioStore`: `saveBaixa`, `existsBaixaByBem`, `findBaixaByBem`.
+- `PatrimonioService`: `baixarBem()` (verifica duplicata, chama `bem.baixar()`, persiste bem e evento) e `findBaixaByBem()`.
+- `BaixaController`: `GET /{bemId}/baixa` (consultar) e `POST /{bemId}/baixa` (executar) com HATEOAS, Bean Validation, `@PreAuthorize` recurso `patrimonio`.
+- `GlobalExceptionHandler`: `BemComBaixa` removida (invariante tratada via `IllegalStateException`→422); `RecursoNaoEncontrado` adicionada ao handler 404.
+- Testes: 6 testes unitários de domínio (`BaixaTests`). BUILD SUCCESSFUL — 30 testes passando.
+
+**Patrimônio — Concluído (Depreciacao):**
+- Domínio: `ParametroDepreciacao` com `valorAquisicao`, `valorResidual`, `vidaUtilMeses`, `inicioDepreciacao` (YearMonth) e método `taxaMensal()` (linear). `LancamentoDepreciacao` com `competencia` (YearMonth), `valorDepreciadoPeriodo`, `depreciacaoAcumulada`, `valorContabilLiquido` calculado. Invariante: valor líquido nunca abaixo do residual. Factory method `reconstituir()` para reconstituir sem revalidar.
+- LiquiBase: changeset `patrimonio-4` (`parametro_depreciacao`, unique em `bem_id`) e `patrimonio-5` (`lancamento_depreciacao`, unique constraint em `(bem_id, competencia)`).
+- `PatrimonioStore` + `JpaPatrimonioStore`: `saveParametroDepreciacao`, `updateParametroDepreciacao`, `findParametroDepreciacao`, `saveLancamento`, `existsLancamento`, `findLancamentosByBem`.
+- `PatrimonioService`: `configurarDepreciacao()` (upsert de parâmetros), `apurarDepreciacao()` (idempotente por competência, impede bem baixado e totalmente depreciado), `simularDepreciacao()` (projeção completa sem persistir), `historicoDepreciacao()`.
+- `DepreciacaoController`: `GET/PUT /parametros`, `POST /apurar`, `GET /historico`, `GET /simulacao` com HATEOAS, Bean Validation, `@PreAuthorize` recurso `patrimonio`.
+- Testes: 8 testes unitários de domínio (`DepreciacaoTests`). BUILD SUCCESSFUL — 38 testes passando.
+
+**Fase 5c — Concluída:**
+1. ✅ `BemPatrimonial`
+2. ✅ `Transferencia`
+3. ✅ `Baixa`
+4. ✅ `Depreciacao`
+
+### Fase 6 — Validação Final e Entrega de Contrato ao Front-End ✅
+- **Ações:**
+  1. Revisar 100% da especificação OpenAPI/Swagger (descrições, exemplos de payload — incluindo coordenadas/GeoJSON e extratos de depreciação — códigos HTTP, paginação e links HATEOAS) para consumo pela equipe de Front-End.
+  2. Executar bateria completa de testes (unitários, integração, cálculos de depreciação, consultas espaciais PostGIS, concorrência otimista, rate limit, segurança e auditoria).
+  3. Verificar conformidade de segurança (nenhuma credencial exposta, Vault ativo, Docker Compose com PostGIS funcional).
+  4. Confirmar que **nenhum downgrade** foi realizado em toda a base de código.
+- **Checkpoint:** BUILD SUCCESSFUL — 38 testes passando, 0 falhas.
+- **Concluído:**
+  - `GlobalExceptionHandler`: handler `IllegalArgumentException` → 422 adicionado (evita 500 em validações de domínio).
+  - `OpenApiConfig`: `OpenAPI` bean com título, descrição, versão e esquema Bearer JWT. Quatro `GroupedOpenApi` beans: `1-autenticacao`, `2-identidade`, `3-catalogo`, `4-patrimonio`.
+  - `application.yml`: `springdoc` atualizado com `tags-sorter`, `operations-sorter`, `default-produces-media-type` e `default-consumes-media-type`.
+  - **Checklist de aceite verificado** para todos os 40+ endpoints:
+    - ✅ Bounded Contexts respeitados (identity / catalogo / patrimonio)
+    - ✅ DTOs Request/Response sem exposição de entidades JPA
+    - ✅ Bean Validation em todos os payloads de entrada
+    - ✅ HATEOAS nível 3 com `_links` em todas as respostas
+    - ✅ `@Version` em todas as tabelas + Liquibase gerenciando schema
+    - ✅ `@PreAuthorize` com SpEL em todos os endpoints protegidos
+    - ✅ `@Auditable` AOP em todas as operações críticas
+    - ✅ `ProblemDetail` RFC 9457 sem vazar stack traces
+    - ✅ Swagger/OpenAPI com Bearer JWT e grupos por módulo
+    - ✅ Depreciação: idempotência por competência, valor residual respeitado, bem baixado bloqueado
+    - ✅ Georreferenciamento: SRID 4326 validado, histórico de transferência preservado
+    - ✅ Java 25 + Spring Boot 4.2.1 — nenhum downgrade
+
+### Fase 7 — Hardening Técnico, Auditoria Pública e PostGIS Nativo ⏳
+**Objetivo:** Corrigir lacunas técnicas identificadas na auditoria do código entregue até a Fase 6 antes de expandir o domínio público nacional.
+- **Ações:**
+  1. **Segurança de autoria (JWT):** Remover `usuarioId` do payload de entrada em `TransferenciaController` e `BaixaController`, extraindo o operador exclusivamente do `Authentication`/JWT autenticado.
+  2. **Proibição de exclusão física:** Remover/bloquear `DELETE /api/v1/patrimonio/bens/{id}` para bens tombados, garantindo saída apenas por baixa formal ou estorno auditado.
+  3. **PostGIS nativo e consultas espaciais:**
+     - Criar changeset Liquibase adicionando colunas espaciais `geometry(Point, 4326)` e índices `GIST` em `catalogo_local`, `bem_patrimonial` e `transferencia_bem` (`dbms: postgresql`, preservando compatibilidade com testes unitários rápidos).
+     - Permitir informar coordenadas no cadastro inicial do bem (`POST /api/v1/patrimonio/bens`) ou herdar automaticamente a coordenada do `Local` na alocação inicial.
+     - Implementar endpoints HATEOAS de consulta espacial (busca por raio em metros, bounding box e retorno compatível com GeoJSON).
+  4. **Ajuste de precisão na depreciação:** Garantir fechamento exato no valor residual na última parcela da vida útil (eliminando resíduo de centavos decorrente de arredondamento da `taxaMensal()`).
+  5. **Ativação efetiva do HashiCorp Vault:** Habilitar `SPRING_CLOUD_VAULT_ENABLED: 'true'` no `compose.yaml` com rotina/configuração documentada de provisionamento de segredos (JWT secret e credenciais) via Vault sem segredos em texto claro.
+- **Checkpoint:** Nenhum endpoint aceita `usuarioId` forjado; bem tombado não é deletado fisicamente; consultas espaciais PostGIS + índices `GIST` validados; Vault ativo no Docker Compose; 100% dos testes passando sem downgrade.
+
+### Fase 8 — Adequação Pública Nacional (Multi-Ente, NBC TSP 07, MCASP, Termos e Inventário) ⏳
+**Objetivo:** Tornar o núcleo patrimonial aderente a qualquer Estado ou Município do Brasil (NBC TSP 07, MCASP, PCASP, Decreto Federal nº 9.373/2018 e decretos estaduais equivalentes como o Decreto MT nº 194/2015).
+- **Ações:**
+  1. **Hierarquia Multi-Ente / Multi-UF:** Criar agregados `Ente` (UF, código IBGE, esfera, CNPJ) e `UnidadeGestora (UG)`, vinculando `Secretaria` → `UnidadeGestora` → `Ente`, com isolamento de acesso e consulta por ente/UG.
+  2. **Incorporação, PCASP e Conservação:** Evoluir `BemPatrimonial`, `Grupo` e `Subgrupo` com conta contábil PCASP, tipo de incorporação, data de aquisição/incorporação, empenho, nota fiscal, processo administrativo/licitatório, estado de conservação e classificação de inservibilidade.
+  3. **Guarda Patrimonial e Termo de Responsabilidade:** Modelar servidor guardião (CPF/matrícula), emissão/histórico de Termos de Responsabilidade e evoluir `Transferencia` com responsável origem → destino, motivo e workflow de aceite (`EM_TRANSITO` → `RECEBIDA` / `RECUSADA`).
+  4. **Baixa Patrimonial Formalizada:** Evoluir `Baixa` com motivo/modalidade padronizada, número do processo administrativo, laudo/ata da comissão, justificativa, referência a B.O./sindicância (quando extravio/sinistro) e registro do valor contábil baixado.
+  5. **Depreciação Corporativa, Reavaliação e Impairment:**
+     - Tabela padrão parametrizável por `Ente` + conta PCASP/subgrupo (vida útil e percentual residual padrão).
+     - Flag `depreciavel` no bem (excluindo bens históricos/culturais/terrenos).
+     - Endpoint e rotina de **apuração mensal em lote** por UG/Secretaria (idempotente).
+     - Suporte a eventos de **reavaliação** e **impairment** com recálculo prospectivo da base depreciável.
+  6. **Módulo de Inventário Físico-Financeiro Anual:** Criar contexto/agregados de `InventarioAnual`, `ComissaoInventario` (portaria/membros), `ItemInventario` (conferência *in loco* e divergências) e relatório/endpoint de conciliação Físico × Contábil.
+  7. **Preparação para Bens Imóveis (opcional/extensível):** Documentar e manter fronteira extensível para matrícula, inscrição/SIGEF e `MultiPolygon` PostGIS.
+- **Checkpoint:** Fluxo completo Incorporação → Termo de Responsabilidade → Alocação/Transferência com Aceite → Depreciação em Lote → Inventário Anual → Baixa Formal funcionando ponta a ponta com Liquibase, Swagger, HATEOAS, `@PreAuthorize` e auditoria MongoDB.
+
+### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) ⏳
+**Objetivo:** Implementar o Bounded Context de prestação de contas e integração contábil agnóstico de UF, com o **APLIC (TCE-MT)** como primeiro adaptador estadual oficial.
+- **Ações:**
+  1. **Núcleo de Integração (Domain & Application):** Criar `RemessaTce`, `CriticaValidacao`, `MapeamentoDominioTce` (De-Para parametrizável), changesets Liquibase, porta `ExportadorTcePort` e `TceExporterRegistry`.
+  2. **Adaptador Nacional (`NACIONAL_MCASP`):** Implementar exportação padronizada (JSON/CSV) de movimentações, depreciação, baixas e saldos consolidados por conta PCASP/UG para conciliação contábil e ERPs (FIPLAN, SIAFEM, SIAFI, etc.).
+  3. **Adaptador APLIC (`MT_APLIC` — TCE-MT):**
+     - Criar carga inicial da tabela de De-Para para códigos do leiaute APLIC vigente.
+     - Implementar `AplicMtPreValidador` retornando críticas estruturadas com links HATEOAS para correção.
+     - Implementar `AplicMtExporter` (geração de XML/ZIP de carga patrimonial, movimentação, depreciação, baixa e inventário) e `AplicMtXsdValidator` (validação contra XSDs oficiais do exercício).
+  4. **Endpoints REST Nível 3 + OpenAPI (`5-integracao-tce`):**
+     - `GET /api/v1/integracao/tce/layouts`
+     - `POST /api/v1/integracao/tce/remessas/pre-validar`
+     - `POST /api/v1/integracao/tce/remessas`
+     - `GET /api/v1/integracao/tce/remessas/{id}/arquivo`
+     - `PATCH /api/v1/integracao/tce/remessas/{id}/protocolo`
+- **Checkpoint:** Pré-validação detecta inconsistências reais; adaptador `MT_APLIC` gera pacote XML/ZIP validado por XSD com hash SHA-256 e trilha de auditoria no MongoDB; adaptador `NACIONAL_MCASP` exporta demonstrativo por conta PCASP sem acoplamento de estado no domínio.
+
+### Fase 10 — Homologação Nacional, Testes de Integração PostGIS/TCE e Entrega Final ⏳
+- **Ações:**
+  1. Executar suíte completa de testes unitários e de integração (Testcontainers com `postgis/postgis`, MongoDB, Redis e Vault) validando consultas espaciais PostGIS, depreciação em lote, inventário, termos de responsabilidade, pré-validação e validação XSD do APLIC.
+  2. Revisar 100% do Swagger/OpenAPI (todos os 5 grupos de API) para entrega final à equipe de Front-End.
+  3. Confirmar aderência total ao checklist de segurança, auditoria pública e **zero downgrades** (Java 25 + Spring Boot 4.x).
+
+---
+
+## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)
+Antes de considerar qualquer endpoint concluído, o agente deve verificar:
+- [ ] Pertence ao Bounded Context correto e respeita as fronteiras DDD?
+- [ ] Usa DTOs de `Request` e `Response` via `Mapper` (sem expor entidades)?
+- [ ] Possui validações rigorosas (Bean Validation + regras de domínio) impedindo dados inconsistentes?
+- [ ] Retorna links **HATEOAS** válidos (Nível de Maturidade 3)?
+- [ ] Entidades persistidas possuem controle de versão (`@Version`) e schema no **Liquibase**?
+- [ ] Protegido por **Spring Security / JWT** com a role/permissão correta, extraindo o operador exclusivamente do JWT (nunca do payload), e protegido por **Rate Limit**?
+- [ ] Não permite exclusão física (`DELETE`) de bem patrimonial tombado (apenas baixa/estorno formal auditado)?
+- [ ] Ações críticas estão cobertas por **AOP + Evento -> Auditoria no MongoDB**?
+- [ ] Erros retornam formato padronizado (`ProblemDetail`) sem vazar detalhes internos?
+- [ ] Totalmente documentado no **Swagger / OpenAPI** para a equipe de Front-End?
+- [ ] Para endpoints de **depreciação**, garante idempotência por competência, respeita valor residual (incluindo fechamento exato na última parcela) e impede depreciação de bens baixados ou não depreciáveis?
+- [ ] Para endpoints **georreferenciados** (alocação/transferência), valida coordenadas (`SRID 4326`), utiliza PostGIS nativo (`geometry` + `GIST`) e preserva o histórico de movimentação espacial?
+- [ ] Para endpoints de **conformidade pública / TCE** (Multi-Ente, Termos, Inventário, APLIC/MCASP), mantém o domínio agnóstico de UF, usa De-Para parametrizável e valida remessas (pré-validação + XSD quando aplicável)?
+- [ ] Mantém **Java 25 + Spring Boot 4.x** sem qualquer downgrade?

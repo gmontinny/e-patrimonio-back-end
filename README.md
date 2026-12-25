@@ -1,0 +1,322 @@
+# e-Patrimônio — Back End
+
+Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e **Java 25**, seguindo arquitetura **DDD** e maturidade REST nível 3 (HATEOAS).
+
+---
+
+## Tecnologias
+
+| Camada | Tecnologia |
+|---|---|
+| Runtime | Java 25 + Spring Boot 4.2.1 |
+| Persistência relacional | PostgreSQL 17 + Spring Data JPA + LiquiBase |
+| Persistência documental | MongoDB 8.0 (auditoria via AOP) |
+| Cache / sessão | Redis 7.4 + Spring Cache Abstraction |
+| Segurança | Spring Security + JWT (HMAC-SHA256) + Refresh Token |
+| Secrets | HashiCorp Vault 1.17 |
+| Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
+| Mapeamento | MapStruct (request/response DTOs) |
+| Validação | Jakarta Validation (Bean Validation) |
+| Hypermedia | Spring HATEOAS |
+| Rate Limit | Bucket4j 8.10.1 + Redis (LettuceBasedProxyManager) |
+| Build | Gradle 9 |
+| Containers | Docker + Docker Compose |
+
+---
+
+## Arquitetura
+
+```
+br.com.gmontinny
+├── domain/
+│   ├── catalogo/         # Material, Modelo, Local, Subgrupo, Marca, Setor, Grupo, Secretaria, Fornecedor
+│   └── patrimonio/       # BemPatrimonial, Transferencia, Baixa, ParametroDepreciacao, LancamentoDepreciacao
+├── application/
+│   ├── catalogo/         # CatalogoService, CatalogoStore
+│   ├── identity/         # AuthService, AccountService, IdentityStore
+│   └── patrimonio/       # PatrimonioService, PatrimonioStore
+├── infrastructure/
+│   ├── persistence/      # JPA entities, JpaIdentityStore, JpaCatalogoStore, JpaPatrimonioStore
+│   ├── audit/            # AuditEvent (MongoDB), AuditAspect (AOP), @Auditable, AuditWriter
+│   └── config/           # SecurityConfiguration, MongoConfig, RedisConfig, JpaTransactionConfig
+└── ports/
+    └── http/
+        ├── catalogo/     # Controllers + DTOs do catálogo (9 controllers)
+        ├── patrimonio/   # BemPatrimonialController, TransferenciaController, BaixaController, DepreciacaoController
+        └── identity/     # AuthController, AccountController, GlobalExceptionHandler
+```
+
+---
+
+## Pré-requisitos
+
+- Java 25+
+- Docker e Docker Compose
+- (Opcional) HashiCorp Vault para ambientes além do desenvolvimento local
+
+---
+
+## Configuração local
+
+### 1. Variáveis de ambiente
+
+Copie o arquivo de exemplo e preencha os valores:
+
+```bash
+cp .env.example .env
+```
+
+| Variável | Descrição |
+|---|---|
+| `POSTGRES_DB` | Nome do banco PostgreSQL |
+| `POSTGRES_USER` | Usuário do PostgreSQL |
+| `POSTGRES_PASSWORD` | Senha do PostgreSQL |
+| `MONGO_DATABASE` | Nome do banco MongoDB |
+| `MONGO_ROOT_USERNAME` | Usuário root do MongoDB |
+| `MONGO_ROOT_PASSWORD` | Senha root do MongoDB |
+| `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) |
+| `VAULT_TOKEN` | Token do HashiCorp Vault (dev mode) |
+
+Gerar uma chave JWT segura:
+
+```bash
+openssl rand -base64 32
+```
+
+### 2. Subir os serviços de infraestrutura
+
+```bash
+docker compose up -d postgres mongodb redis vault
+```
+
+### 3. Executar a aplicação
+
+```bash
+./gradlew bootRun
+```
+
+O LiquiBase aplicará todas as migrations automaticamente na primeira execução.
+
+---
+
+## Banco de dados
+
+O schema é gerenciado inteiramente pelo **LiquiBase**. Não execute DDL manual.
+
+```
+src/main/resources/db/changelog/
+├── db.changelog-master.yaml   # Identidade: auth_user, auth_refresh_token,
+│                              #   auth_role, auth_recurso, auth_permissao
+├── catalogo.yaml              # Catálogo: material, modelo, local, subgrupo, marca, setor,
+│                              #   grupo, secretaria, fornecedor (+ PostGIS)
+└── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
+│                              #   parametro_depreciacao, lancamento_depreciacao
+```
+
+### Modelo de identidade (espelho do legado)
+
+| Tabela | Espelho legado | Descrição |
+|---|---|---|
+| `auth_user` | `Usuario` | cpf, nome, email, imagem, data_cadastro, role_id |
+| `auth_role` | `tipousuario` | Perfil de acesso (nome, descricao) |
+| `auth_recurso` | `Tabela` | Recurso protegido (nome, descricao, ordem, icone, url) |
+| `auth_permissao` | `Permissao` | pode_inserir, pode_consultar, pode_alterar, pode_excluir |
+| `auth_refresh_token` | — | Rotação de refresh tokens |
+
+Todas as tabelas possuem coluna `version` para **controle de concorrência otimista**.
+
+---
+
+## Segurança
+
+- Autenticação via **CPF + senha** → retorna `accessToken` (JWT, 15 min) + `refreshToken` (7 dias)
+- Refresh token com **rotação automática** — token consumido é invalidado imediatamente
+- **Blacklist Redis**: tokens revogados no logout ficam na blacklist com TTL de 15 min
+- Permissões granulares por recurso: **pode_inserir / pode_consultar / pode_alterar / pode_excluir**
+- Todos os endpoints protegidos com `@PreAuthorize` via SpEL: `@accountService.allowedByNome(...)`
+- Senhas armazenadas com **BCrypt**
+- **Rate Limit distribuído** via Bucket4j + Redis: 100 req/min por IP, resposta `429` com `Retry-After`
+- Secrets de produção gerenciados pelo **Vault** (desabilitado em dev via `spring.cloud.vault.enabled=false`)
+
+---
+
+## Tratamento de Erros (RFC 9457)
+
+Todos os erros retornam `ProblemDetail` com `type` URI:
+
+| Status | Tipo | Situação |
+|---|---|---|
+| `401` | `credenciais-invalidas` | CPF/senha incorretos ou token inválido/expirado |
+| `403` | `acesso-negado` | Sem permissão para o recurso |
+| `404` | `nao-encontrado` | Entidade não existe |
+| `409` | `conflito-versao` | Concorrência otimista — recarregue e tente novamente |
+| `409` | `ja-cadastrado` | Recurso já existe (bem, serial, baixa duplicada) |
+| `422` | `dados-invalidos` | Bean Validation falhou — lista de campos com erro |
+| `422` | `operacao-invalida` | Invariante de domínio violada (bem baixado, etc.) |
+| `429` | — | Rate limit excedido — header `Retry-After` indica segundos |
+
+---
+
+## Cache (Redis)
+
+| Cache | TTL | Invalidação |
+|---|---|---|
+| `roles` | 1 hora | `@CacheEvict` em criar/alterar/remover role |
+| `recursos` | 1 hora | `@CacheEvict` em criar/alterar/remover recurso |
+| `permissoes` | 5 minutos | `@CacheEvict(key="#userId")` em set/remove permissão |
+| `subgrupos` | 1 hora | `@CacheEvict(allEntries)` em criar/alterar/remover |
+| `marcas` | 1 hora | idem |
+| `setores` | 1 hora | idem |
+| `materiais` | 1 hora | idem |
+| `modelos` | 1 hora | idem |
+| `locais` | 1 hora | idem |
+
+Quando Redis está indisponível, `NoOpCacheManager` assume automaticamente (fail-open).
+
+---
+
+## Auditoria (MongoDB)
+
+Eventos de negócio são capturados via **AOP** (`@Auditable`) e persistidos no MongoDB de forma assíncrona. Cada documento registra: `userId`, `operacao`, `recurso`, `payload`, `timestamp`.
+
+Operações auditadas: criar/alterar/remover em accounts, roles, recursos, permissões, todos os itens do catálogo, transferências, baixas e configurações/apurações de depreciação de bens patrimoniais.
+
+---
+
+## API
+
+Após subir a aplicação:
+
+```
+http://localhost:8080/swagger-ui.html
+```
+
+### Autenticação
+
+| Método | Path | Descrição |
+|---|---|---|
+| `POST` | `/api/v1/auth/login` | CPF + senha → access token + refresh token |
+| `POST` | `/api/v1/auth/refresh` | Renova access token (rotação do refresh) |
+| `POST` | `/api/v1/auth/logout` | Revoga refresh token + blacklist no Redis |
+
+### Contas e Identidade
+
+| Método | Path | Permissão exigida |
+|---|---|---|
+| `GET` | `/api/v1/accounts` | `accounts:consultar` |
+| `POST` | `/api/v1/accounts` | `accounts:inserir` |
+| `GET` | `/api/v1/accounts/{id}` | `accounts:consultar` |
+| `PUT` | `/api/v1/accounts/{id}` | `accounts:alterar` |
+| `PUT` | `/api/v1/accounts/{id}/password` | `accounts:alterar` |
+| `PUT` | `/api/v1/accounts/{id}/status` | `accounts:alterar` |
+| `GET/POST/PUT/DELETE` | `/api/v1/roles/**` | `roles:*` |
+| `GET/POST/PUT/DELETE` | `/api/v1/recursos/**` | `recursos:*` |
+| `GET/PUT/DELETE` | `/api/v1/accounts/{id}/permissoes/**` | `permissoes:*` |
+
+### Catálogo
+
+Todos os endpoints de catálogo exigem permissão no recurso `catalogo`.
+
+| Método | Path |
+|---|---|
+| `GET/POST` | `/api/v1/catalogo/grupos` |
+| `PUT/DELETE` | `/api/v1/catalogo/grupos/{id}` |
+| `GET/POST` | `/api/v1/catalogo/subgrupos` |
+| `PUT/DELETE` | `/api/v1/catalogo/subgrupos/{id}` |
+| `GET/POST` | `/api/v1/catalogo/marcas` |
+| `PUT/DELETE` | `/api/v1/catalogo/marcas/{id}` |
+| `GET/POST` | `/api/v1/catalogo/secretarias` |
+| `PUT/DELETE` | `/api/v1/catalogo/secretarias/{id}` |
+| `GET/POST` | `/api/v1/catalogo/setores` |
+| `PUT/DELETE` | `/api/v1/catalogo/setores/{id}` |
+| `GET/POST` | `/api/v1/catalogo/materiais` |
+| `PUT/DELETE` | `/api/v1/catalogo/materiais/{id}` |
+| `GET/POST` | `/api/v1/catalogo/modelos` |
+| `PUT/DELETE` | `/api/v1/catalogo/modelos/{id}` |
+| `GET/POST` | `/api/v1/catalogo/locais` |
+| `PUT/DELETE` | `/api/v1/catalogo/locais/{id}` |
+| `PATCH` | `/api/v1/catalogo/locais/{id}/coordenada` |
+| `GET/POST` | `/api/v1/catalogo/fornecedores` |
+| `PUT/DELETE` | `/api/v1/catalogo/fornecedores/{id}` |
+
+Todas as respostas seguem **HATEOAS nível 3** com `_links`.
+
+---
+
+### Patrimônio
+
+Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
+
+| Método | Path | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/patrimonio/bens` | Lista todos os bens |
+| `POST` | `/api/v1/patrimonio/bens` | Cadastra novo bem |
+| `GET` | `/api/v1/patrimonio/bens/{id}` | Busca bem por número de tombamento |
+| `PUT` | `/api/v1/patrimonio/bens/{id}` | Altera bem (impede se baixado) |
+| `DELETE` | `/api/v1/patrimonio/bens/{id}` | Remove bem |
+| `GET` | `/api/v1/patrimonio/bens/{id}/transferencias` | Histórico de transferências |
+| `POST` | `/api/v1/patrimonio/bens/{id}/transferencias` | Executa transferência de local |
+| `GET` | `/api/v1/patrimonio/bens/{id}/baixa` | Consulta baixa do bem |
+| `POST` | `/api/v1/patrimonio/bens/{id}/baixa` | Executa baixa do bem |
+| `GET` | `/api/v1/patrimonio/bens/{id}/depreciacao/parametros` | Consulta parâmetros de depreciação |
+| `PUT` | `/api/v1/patrimonio/bens/{id}/depreciacao/parametros` | Configura/atualiza parâmetros |
+| `POST` | `/api/v1/patrimonio/bens/{id}/depreciacao/apurar` | Apura depreciação de uma competência |
+| `GET` | `/api/v1/patrimonio/bens/{id}/depreciacao/historico` | Histórico de lançamentos |
+| `GET` | `/api/v1/patrimonio/bens/{id}/depreciacao/simulacao` | Simula depreciação completa (sem persistir) |
+
+Todas as respostas seguem **HATEOAS nível 3** com `_links`.
+
+---
+
+## Build e testes
+
+```bash
+# Compilar
+./gradlew build
+
+# Testes (H2 em memória, sem Docker)
+./gradlew test
+
+# Gerar JAR
+./gradlew bootJar
+```
+
+Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de logout, controle de permissões, concorrência otimista, validação de domínio do catálogo, BemPatrimonial (baixa, transferência, invariantes), Transferencia (validações, coordenadas), Baixa (unicidade, invariantes de domínio) e Depreciacao (parâmetros, taxa mensal, valor líquido, idempotência).
+
+---
+
+## Deploy com Docker
+
+```bash
+docker build -t e-patrimonio:latest .
+docker compose up -d
+```
+
+Imagem multi-stage (JDK 25 compilar → JRE 25 executar), usuário não-root (`uid 10001`).
+
+---
+
+## Status da migração
+
+| Fase | Descrição | Status |
+|---|---|---|
+| 0 | Descoberta e mapeamento do legado | ✅ |
+| 1 | Bootstrap, infraestrutura, Vault, LiquiBase | ✅ |
+| 2 | Fundação transversal: ProblemDetail RFC 9457, HATEOAS, Bean Validation | ✅ |
+| 3 | Segurança: JWT, Refresh Token, roles, permissões granulares, `@PreAuthorize` | ✅ |
+| 4 | Redis: Rate Limit distribuído, Cache com TTL, Blacklist, Auditoria AOP + MongoDB | ✅ |
+| 5a | Catálogo base: Subgrupo, Marca, Setor, Material, Modelo, Local | ✅ |
+| 5b | Catálogo estendido: Grupo, Secretaria, Fornecedor + PostGIS + `CoordenadaGeografica` | ✅ |
+| 5c | Patrimônio: BemPatrimonial ✅, Transferencia ✅, Baixa ✅, Depreciacao ✅ | ✅ |
+| 6 | Validação final e entrega de contrato ao Front-End | ✅ |
+
+---
+
+## Convenções
+
+- Versionamento de entidades obrigatório em todas as tabelas (`version`)
+- Nenhum downgrade de dependência sem aprovação do responsável técnico
+- DTOs separados por direção: `*Request` (entrada) e `*Response` (saída)
+- Exceções de domínio tipadas — sem uso de exceções genéricas para fluxo de negócio
+- Todos os endpoints validados com Bean Validation antes de chegar ao domínio
+- Entidades JPA nunca expostas diretamente nos controllers
