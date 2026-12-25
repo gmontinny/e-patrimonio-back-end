@@ -381,7 +381,7 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - Controllers: `EnteController` (GET/POST entes + GET/POST UGs), `TermoResponsabilidadeController` (GET histórico, POST emitir, PATCH encerrar), `InventarioController` (POST criar, GET buscar, PATCH iniciar/encerrar, POST/GET itens). `TransferenciaController` + `BaixaController` evoluídos.
   - BUILD SUCCESSFUL — todos os testes de domínio passando.
 
-### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) 🔧 Em andamento
+### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) ✅
 **Objetivo:** Implementar o Bounded Context de prestação de contas e integração contábil agnóstico de UF, com o **APLIC (TCE-MT)** como primeiro adaptador estadual oficial.
 - **Ações:**
   1. **Núcleo de Integração (Domain):** Criar `RemessaTce`, `CriticaValidacao`, `MapeamentoDominioTce` (De-Para parametrizável). ✅
@@ -490,9 +490,17 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `application.yml`: propriedade `cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}` adicionada.
   - `AuthServiceTests`: `getWithBearer()` atualizado para usar `/api/v1/accounts` (rota existente com `@PreAuthorize`) em vez de `/api/v1/other` (rota inexistente).
 
+#### Ajustes de Infraestrutura Docker & Spring Boot 4 (MongoDB + Vault) ✅
+- **MongoDB no Spring Boot 4 (`spring.mongodb.*`):** No Spring Boot 4.2.1, o prefixo de conexão do MongoDB mudou de `spring.data.mongodb.*` para `spring.mongodb.*`. Além disso, interpolar `MONGO_ROOT_PASSWORD` em uma URI (`mongodb://user:pass@host`) quebrava o parser do driver quando a senha continha caracteres especiais como `@` ou `:`.
+  - `application.yml` e `compose.yaml`: migrados para propriedades separadas (`spring.mongodb.host`, `port`, `database`, `username`, `password`, `authentication-database` / `SPRING_MONGODB_*`).
+  - `AuthServiceTests`, `GmontinnyApplicationTests` e `AbstractIntegrationTest`: mantidos com `spring.mongodb.uri` (eliminando o timeout de 30s em `localhost:27017` e reduzindo a execução da suíte de ~1m 20s para ~19s).
+- **HashiCorp Vault no Docker Compose:**
+  - `compose.yaml`: adicionado `healthcheck` (`vault status -address=http://127.0.0.1:8200`) no serviço `vault`, atualizado `depends_on.vault.condition` do serviço `app` para `service_healthy`, mapeado `SPRING_CLOUD_VAULT_TOKEN` e mantido `AUTH_JWT_SECRET_BASE64` como fallback de dev (sobrescrito pelo Vault em `secret/gmontinny` em produção).
+  - `application.yml`: `spring.cloud.vault.token` configurado como `${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`.
+
 #### Auditoria de Variáveis de Ambiente ✅
 - **Lacuna 1 corrigida:** `CORS_ALLOWED_ORIGINS` não estava sendo passada ao serviço `app` no `compose.yaml` → adicionada com `${CORS_ALLOWED_ORIGINS:-http://localhost:4200}`.
-- **Lacuna 2 documentada:** `AUTH_JWT_SECRET_BASE64` é provida pelo Vault em produção Docker; comentário explicativo adicionado no `compose.yaml`.
+- **Lacuna 2 documentada:** `AUTH_JWT_SECRET_BASE64` é sobrescrita pelo Vault (`secret/gmontinny`) em produção e mantida como fallback de dev no `compose.yaml`.
 - `.env.example` e `.env` reescritos com comentários explicativos para cada variável (grupo, propósito, como gerar).
 
 **Tabela de variáveis — estado final:**
@@ -502,11 +510,11 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 | `POSTGRES_DB` | ✅ | ✅ (`:?`) | ✅ (fallback) |
 | `POSTGRES_USER` | ✅ | ✅ (`:?`) | ✅ (fallback) |
 | `POSTGRES_PASSWORD` | ✅ | ✅ (`:?`) | ✅ (fallback) |
-| `MONGO_DATABASE` | ✅ | ✅ (`:?`) | ✅ (fallback) |
-| `MONGO_ROOT_USERNAME` | ✅ | ✅ (`:?`) | ✅ (fallback) |
-| `MONGO_ROOT_PASSWORD` | ✅ | ✅ (`:?`) | ✅ (fallback) |
-| `AUTH_JWT_SECRET_BASE64` | ✅ | comentário (Vault em prod) | ✅ (`${AUTH_JWT_SECRET_BASE64:}`) |
-| `VAULT_TOKEN` | ✅ | ✅ (`:-dev-token`) | ✅ (`${VAULT_TOKEN:}`) |
+| `MONGO_DATABASE` | ✅ | ✅ (`SPRING_MONGODB_DATABASE`, `:?`) | ✅ (`spring.mongodb.database`) |
+| `MONGO_ROOT_USERNAME` | ✅ | ✅ (`SPRING_MONGODB_USERNAME`, `:?`) | ✅ (`spring.mongodb.username`) |
+| `MONGO_ROOT_PASSWORD` | ✅ | ✅ (`SPRING_MONGODB_PASSWORD`, `:?`) | ✅ (`spring.mongodb.password`) |
+| `AUTH_JWT_SECRET_BASE64` | ✅ | ✅ (`:?`, fallback dev; Vault sobrescreve em prod) | ✅ (`${AUTH_JWT_SECRET_BASE64:}`) |
+| `VAULT_TOKEN` | ✅ | ✅ (`SPRING_CLOUD_VAULT_TOKEN` / `VAULT_DEV_ROOT_TOKEN_ID`) | ✅ (`${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`) |
 | `CORS_ALLOWED_ORIGINS` | ✅ | ✅ (`:-http://localhost:4200`) | ✅ (fallback) |
 
 ---

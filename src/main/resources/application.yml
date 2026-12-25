@@ -18,7 +18,12 @@ spring:
     change-log: classpath:db/changelog/db.changelog-master.yaml
 
   mongodb:
-    uri: ${SPRING_MONGODB_URI:${SPRING_DATA_MONGODB_URI:mongodb://${MONGO_ROOT_USERNAME:admin}:${MONGO_ROOT_PASSWORD:}@localhost:27017/${MONGO_DATABASE:patrimonio}?authSource=admin}}
+    host: ${SPRING_MONGODB_HOST:localhost}
+    port: ${SPRING_MONGODB_PORT:27017}
+    database: ${SPRING_MONGODB_DATABASE:${MONGO_DATABASE:patrimonio}}
+    username: ${SPRING_MONGODB_USERNAME:${MONGO_ROOT_USERNAME:admin}}
+    password: ${SPRING_MONGODB_PASSWORD:${MONGO_ROOT_PASSWORD:}}
+    authentication-database: ${SPRING_MONGODB_AUTHENTICATION_DATABASE:admin}
 
   data:
     redis:
@@ -29,7 +34,7 @@ spring:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
       uri: ${SPRING_CLOUD_VAULT_URI:${VAULT_URI:http://localhost:8200}}
-      token: ${VAULT_TOKEN:}
+      token: ${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}
       kv:
         enabled: true
         backend: secret

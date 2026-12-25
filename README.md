@@ -81,9 +81,9 @@ cp .env.example .env
 | `POSTGRES_PASSWORD` | Senha do PostgreSQL |
 | `MONGO_DATABASE` | Nome do banco MongoDB |
 | `MONGO_ROOT_USERNAME` | Usuário root do MongoDB |
-| `MONGO_ROOT_PASSWORD` | Senha root do MongoDB |
-| `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) — provida pelo Vault em produção |
-| `VAULT_TOKEN` | Token do HashiCorp Vault (dev mode) |
+| `MONGO_ROOT_PASSWORD` | Senha root do MongoDB (suporta caracteres especiais como `@` e `:` sem URL-encoding) |
+| `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) — usada como fallback em dev e sobrescrita pelo Vault em produção (`secret/gmontinny`) |
+| `VAULT_TOKEN` | Token do HashiCorp Vault (injetado como `SPRING_CLOUD_VAULT_TOKEN` no Docker Compose) |
 | `CORS_ALLOWED_ORIGINS` | Origens CORS permitidas (ex.: `https://patrimonio.municipio.gov.br`) |
 
 Gerar uma chave JWT segura:
@@ -321,7 +321,7 @@ Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 # Compilar
 ./gradlew build
 
-# Testes (H2 em memória, sem Docker)
+# Testes unitários (H2) + testes de integração (Testcontainers: PostGIS + MongoDB — requer Docker)
 ./gradlew test
 
 # Gerar JAR
@@ -335,16 +335,20 @@ Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de l
 ## Deploy com Docker
 
 ```bash
-# 1. Provisionar segredos no Vault (execute após `docker compose up -d vault`)
+# 1. Subir a infraestrutura e aguardar o healthcheck do Vault e do PostgreSQL
+docker compose up -d postgres mongodb redis vault
+
+# 2. (Opcional em dev / obrigatório em produção) Provisionar segredos no Vault
 VAULT_TOKEN=<token> AUTH_JWT_SECRET_BASE64=$(openssl rand -base64 32) sh scripts/vault-provision.sh
 
-# 2. Subir toda a stack
-docker build -t e-patrimonio:latest .
-docker compose up -d
+# 3. Construir e subir a aplicação
+docker compose up -d --build app
 ```
 
-Imagem multi-stage (JDK 25 compilar → JRE 25 executar), usuário não-root (`uid 10001`).
-O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64` nunca aparece em texto claro no ambiente de produção.
+- Imagem multi-stage (JDK 25 compilar → JRE 25 executar), usuário não-root (`uid 10001`).
+- O serviço `app` aguarda os healthchecks de `postgres` e `vault` (`condition: service_healthy`) antes de iniciar.
+- O Vault é ativado automaticamente no `compose.yaml` (`SPRING_CLOUD_VAULT_ENABLED=true`, token via `SPRING_CLOUD_VAULT_TOKEN`): em produção sobrescreve `auth.jwt.secret-base64` a partir de `secret/gmontinny`; em dev, `AUTH_JWT_SECRET_BASE64` do `.env` atua como fallback.
+- A conexão com o MongoDB usa propriedades separadas do Spring Boot 4 (`spring.mongodb.host`, `port`, `database`, `username`, `password`, `authentication-database`), evitando falhas de parsing de URI quando a senha contém caracteres especiais (como `@` ou `:`).
 
 ---
 
