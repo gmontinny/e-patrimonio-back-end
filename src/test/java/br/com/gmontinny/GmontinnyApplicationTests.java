@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
         "spring.datasource.password=",
         "spring.cloud.vault.enabled=false",
         "spring.docker.compose.enabled=false",
+        "spring.mongodb.uri=mongodb://localhost:1/test?serverSelectionTimeoutMS=200&connectTimeoutMS=200",
         "AUTH_JWT_SECRET_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
 })
 class GmontinnyApplicationTests {

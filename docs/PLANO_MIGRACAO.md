@@ -388,7 +388,7 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   2. **Núcleo de Integração (Application & Infrastructure):** Porta `ExportadorTcePort`, `TceExporterRegistry`, changesets Liquibase (`integracao-1`, `integracao-2`), `JpaIntegracaoStore`. ✅
   3. **`IntegracaoTceService` + Adaptador Nacional (`NACIONAL_MCASP`):** Exportação padronizada (JSON/CSV) de movimentações, depreciação, baixas e saldos consolidados por conta PCASP/UG. ✅
   4. **Adaptador APLIC (`MT_APLIC` — TCE-MT):** `AplicMtPreValidador` + `AplicMtExporter` (XML/ZIP) + `AplicMtXsdValidator` (XSDs oficiais). ✅
-  5. **Endpoints REST Nível 3 + OpenAPI (`5-integracao-tce`):** `GET /layouts`, `POST /remessas/pre-validar`, `POST /remessas`, `GET /remessas/{id}/arquivo`, `PATCH /remessas/{id}/protocolo`. ⏳
+  5. **Endpoints REST Nível 3 + OpenAPI (`5-integracao-tce`):** `GET /layouts`, `POST /remessas/pre-validar`, `POST /remessas`, `GET /remessas/{id}/arquivo`, `PATCH /remessas/{id}/protocolo`. ✅
 - **Checkpoint:** Pré-validação detecta inconsistências reais; adaptador `MT_APLIC` gera pacote XML/ZIP validado por XSD com hash SHA-256 e trilha de auditoria no MongoDB; adaptador `NACIONAL_MCASP` exporta demonstrativo por conta PCASP sem acoplamento de estado no domínio.
 - **Concluído (Passo 1 — Domínio):**
   - `domain/integracao/MapeamentoDominioTce.java`: De-Para parametrizável. Campos: `tceCodigo`, `layoutVersao`, `enumInterno` (ex: `"Baixa.Modalidade.DOACAO"`), `codigoTce` (ex: `"02"`), `descricao`. 2 construtores (criação + reconstituição). `@Version` via campo `version`.
@@ -415,9 +415,25 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - BUILD SUCCESSFUL — 52 testes passando.
 - **Concluído (Passo 4 — Adaptador `MT_APLIC`):**
   - `infrastructure/integracao/mt/AplicMtPreValidador.java`: `@Component` package-private. Injeta `PatrimonioStore` e `IntegracaoStore`. Método `validar(enteId, ugId, competencia, tipoCarga)`: retorno imediato com ERRO se `ugId` nulo; AVISO se nenhum bem encontrado (retorno imediato); ERRO por bem sem `contaPcasp` (link `/api/v1/patrimonio/bens/{id}`); ERRO por bem sem `tipoIncorporacao` (link `/api/v1/patrimonio/bens/{id}`); AVISO por bem sem `dataAquisicao` (link `/api/v1/patrimonio/bens/{id}`); ERRO por modalidade de baixa sem De-Para em `tce_mapeamento_dominio` consultando `IntegracaoStore.findMapeamento(TCE_CODIGO, LAYOUT_VERSAO, enumInterno)` (link `/api/v1/patrimonio/bens/{bemId}/baixa`). Métodos auxiliares privados estáticos `erro()` e `aviso()`.
-  - `infrastructure/integracao/mt/AplicMtXsdValidator.java`: `@Component` package-private. Carrega XSD de `classpath:/xsd/aplic-mt-patrimonio-2025.xsd` via `getClass().getResourceAsStream()`. Fail-open se XSD não encontrado (retorna sem erro). Valida via `SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)` + `schema.newValidator().validate()`. Lança `XsdValidationException` (inner class package-private) em falha de validação SAX. Lança `IllegalStateException` em erro de I/O.
+  - `infrastructure/integracao/mt/AplicMtXsdValidator.java`: `@Component` **público**. Carrega XSD de `classpath:/xsd/aplic-mt-patrimonio-2025.xsd` via `getClass().getResourceAsStream()`. Fail-open se XSD não encontrado (retorna sem erro). Valida via `SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)` + `schema.newValidator().validate()`. Lança `XsdValidationException` (inner class **pública**) em falha de validação SAX. Lança `IllegalStateException` em erro de I/O.
   - `infrastructure/integracao/mt/AplicMtExporter.java`: `@Component` público, implementa `ExportadorTcePort`. Constantes públicas `TCE_CODIGO="MT_APLIC"` e `LAYOUT_VERSAO="2025"`. Injeta `PatrimonioStore`, `IntegracaoStore`, `AplicMtPreValidador`, `AplicMtXsdValidator`. `preValidar` delega para `AplicMtPreValidador.validar()`. `exportar`: busca bens/lançamentos/baixas por UG, gera XML via DOM (`DocumentBuilderFactory` + `TransformerFactory`), valida contra XSD via `AplicMtXsdValidator`, empacota em ZIP (`ZipOutputStream`), calcula hash SHA-256. Estrutura XML: elemento raiz `<CargaPatrimonial>` com atributos `xmlns`, `layout`, `tipoCarga`; filhos `<Cabecalho>` (`EnteId`, `UnidadeGestoraId`, `Competencia`), `<Bens>` (lista de `<Bem>`), `<LancamentosDepreciacao>` (lista de `<Lancamento>`), `<Baixas>` (lista de `<Baixa>`). Modalidade de baixa traduzida via `resolverCodigoTce()` consultando `IntegracaoStore.findMapeamento()` com fallback para nome do enum. Nome do arquivo ZIP: `APLIC_MT_{ugId}_{competencia}_{tipoCarga}.zip`; entrada interna: `APLIC_MT_{competencia}_{tipoCarga}.xml`.
   - `resources/xsd/aplic-mt-patrimonio-2025.xsd`: XSD placeholder com namespace `http://www.tce.mt.gov.br/aplic/patrimonio/2025`. Define tipos `CabecalhoType`, `BensType`, `BemType`, `LancamentosType`, `LancamentoType`, `BaixasType`, `BaixaType`. Comentário indicando URL de download do XSD oficial do TCE-MT. Substituir pelo XSD oficial antes de produção.
+- **Concluído (Passo 5 — `IntegracaoTceController` + OpenAPI + GlobalExceptionHandler):**
+  - `ports/http/integracao/IntegracaoTceController.java`: `@RestController`, `@RequestMapping("/api/v1/integracao/tce")`. Injeta `IntegracaoTceService`. 5 endpoints:
+    - `GET /layouts` → `CollectionModel<LayoutResponse>` (READ)
+    - `POST /remessas/pre-validar` → `List<CriticaResponse>` — reutiliza `GerarRemessaRequest`, não persiste (READ)
+    - `POST /remessas` → `RemessaResponse` 201 Created com `Location` (CREATE)
+    - `GET /remessas/{id}/arquivo` → `RemessaResponse` (READ)
+    - `PATCH /remessas/{id}/protocolo` → `RemessaResponse` com `ProtocoloRequest` (UPDATE)
+  - Todos os endpoints com `@PreAuthorize("@accountService.allowedByNome(...,'integracao_tce',...)")`.
+  - DTOs internos: `GerarRemessaRequest` (`enteId`, `unidadeGestoraId`, `tceCodigo`, `layoutVersao`, `competencia`, `tipoCarga` — todos com Bean Validation), `ProtocoloRequest` (`protocolo`, `version`), `CriticaResponse` (`severidade`, `mensagem`, `campo`, `linkCorrecao`), `LayoutResponse extends RepresentationModel`, `RemessaResponse extends RepresentationModel` (todos os campos de `RemessaTce`).
+  - HATEOAS: `LayoutResponse` com link `layouts`; `RemessaResponse` com links `self` e `layouts`.
+  - `infrastructure/config/OpenApiConfig.java`: bean `integracaoTceGroup()` adicionado — grupo `5-integracao-tce`, displayName `"Integração TCE"`, path `/api/v1/integracao/tce/**`.
+  - `ports/http/GlobalExceptionHandler.java`: 3 novos handlers adicionados:
+    - `RemessaNaoEncontrada` → 404 `nao-encontrado`
+    - `RemessaComCriticas` → 422 `operacao-invalida` com propriedade `criticas` (lista `"SEVERIDADE: mensagem"`)
+    - `AplicMtXsdValidator.XsdValidationException` → 422 `dados-invalidos`
+  - `infrastructure/integracao/mt/AplicMtXsdValidator.java`: classe e inner `XsdValidationException` tornadas `public` para permitir referência no `GlobalExceptionHandler`.
   - BUILD SUCCESSFUL — 52 testes passando.
 
 ### Fase 10 — Homologação Nacional, Testes de Integração PostGIS/TCE e Entrega Final ⏳

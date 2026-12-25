@@ -295,6 +295,22 @@ Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 
 ---
 
+### Integração TCE
+
+Todos os endpoints exigem permissão no recurso `integracao_tce`.
+
+| Método | Path | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/integracao/tce/layouts` | Lista adaptadores disponíveis (tceCodigo + layoutVersao) |
+| `POST` | `/api/v1/integracao/tce/remessas/pre-validar` | Pré-valida dados sem persistir — retorna lista de críticas |
+| `POST` | `/api/v1/integracao/tce/remessas` | Gera e persiste remessa (bloqueia se houver crítica ERRO) |
+| `GET` | `/api/v1/integracao/tce/remessas/{id}/arquivo` | Busca remessa por id |
+| `PATCH` | `/api/v1/integracao/tce/remessas/{id}/protocolo` | Registra protocolo TCE (ENVIADA → ACEITA) |
+
+Todas as respostas seguem **HATEOAS nível 3** com `_links`.
+
+---
+
 ## Build e testes
 
 ```bash
@@ -343,7 +359,7 @@ O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64
 | 6 | Validação final e entrega de contrato ao Front-End | ✅ |
 | 7 | Hardening: JWT autoria, DELETE físico bloqueado, PostGIS GIST, depreciação exata, Vault ativo | ✅ |
 | 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
-| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) — domínio ✅, application ✅, infrastructure ✅, controller ⏳ | 🔧 Em andamento |
+| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD), IntegracaoTceController | ✅ |
 | 10 | Homologação nacional com Testcontainers | ⏳ |
 
 ---
