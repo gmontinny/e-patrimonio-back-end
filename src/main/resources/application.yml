@@ -3,7 +3,7 @@ spring:
     name: gmontinny
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/${POSTGRES_DB:patrimonio}}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:patrimonio}}
     username: ${SPRING_DATASOURCE_USERNAME:${POSTGRES_USER:patrimonio}}
     password: ${SPRING_DATASOURCE_PASSWORD:${POSTGRES_PASSWORD:}}
     hikari:
@@ -19,7 +19,7 @@ spring:
 
   mongodb:
     host: ${SPRING_MONGODB_HOST:localhost}
-    port: ${SPRING_MONGODB_PORT:27017}
+    port: ${SPRING_MONGODB_PORT:${MONGO_PORT:27017}}
     database: ${SPRING_MONGODB_DATABASE:${MONGO_DATABASE:patrimonio}}
     username: ${SPRING_MONGODB_USERNAME:${MONGO_ROOT_USERNAME:admin}}
     password: ${SPRING_MONGODB_PASSWORD:${MONGO_ROOT_PASSWORD:}}
@@ -28,12 +28,12 @@ spring:
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
+      port: ${SPRING_DATA_REDIS_PORT:${REDIS_PORT:6379}}
 
   cloud:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
-      uri: ${SPRING_CLOUD_VAULT_URI:${VAULT_URI:http://localhost:8200}}
+      uri: ${SPRING_CLOUD_VAULT_URI:${VAULT_URI:http://localhost:${VAULT_PORT:8200}}}
       token: ${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}
       kv:
         enabled: true
@@ -50,7 +50,7 @@ cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:${APP_PORT:8080}}
 
 springdoc:
   swagger-ui:

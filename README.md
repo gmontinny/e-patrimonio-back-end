@@ -76,13 +76,18 @@ cp .env.example .env
 
 | Variável | Descrição |
 |---|---|
+| `APP_PORT` | Porta HTTP da aplicação no host (padrão: `8080`) |
+| `POSTGRES_PORT` | Porta do PostgreSQL publicada em `127.0.0.1` (padrão: `5432`) |
 | `POSTGRES_DB` | Nome do banco PostgreSQL |
 | `POSTGRES_USER` | Usuário do PostgreSQL |
 | `POSTGRES_PASSWORD` | Senha do PostgreSQL |
+| `MONGO_PORT` | Porta do MongoDB publicada em `127.0.0.1` (padrão: `27017`) |
 | `MONGO_DATABASE` | Nome do banco MongoDB |
 | `MONGO_ROOT_USERNAME` | Usuário root do MongoDB |
 | `MONGO_ROOT_PASSWORD` | Senha root do MongoDB (suporta caracteres especiais como `@` e `:` sem URL-encoding) |
+| `REDIS_PORT` | Porta do Redis publicada em `127.0.0.1` (padrão: `6379`) |
 | `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) — usada como fallback em dev e sobrescrita pelo Vault em produção (`secret/gmontinny`) |
+| `VAULT_PORT` | Porta do HashiCorp Vault publicada em `127.0.0.1` (padrão: `8200`) |
 | `VAULT_TOKEN` | Token do HashiCorp Vault (injetado como `SPRING_CLOUD_VAULT_TOKEN` no Docker Compose) |
 | `CORS_ALLOWED_ORIGINS` | Origens CORS permitidas (ex.: `https://patrimonio.municipio.gov.br`) |
 
@@ -226,6 +231,17 @@ Após subir a aplicação:
 ```
 http://localhost:8080/swagger-ui.html
 ```
+
+A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **58 paths** em 6 seletores no dropdown **Select a definition**:
+
+- **0. Todos os Endpoints** (visão completa padrão — `/api/v1/**`)
+- **1. Autenticação** (`/api/v1/auth/**`)
+- **2. Contas e Identidade** (`/api/v1/accounts/**`, `/api/v1/roles/**`, `/api/v1/recursos/**`)
+- **3. Catálogo** (`/api/v1/catalogo/**`)
+- **4. Patrimônio** (`/api/v1/patrimonio/**`)
+- **5. Integração TCE** (`/api/v1/integracao/tce/**`)
+
+Todos os 19 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Schema` (com descrições, valores permitidos e exemplos reais para *Try it out*) e respostas padronizadas (`200`/`201`/`204` + erros `ProblemDetail` RFC 9457 `401`, `403`, `404`, `409`, `422` e `429` com `Retry-After`). Os endpoints públicos (`/api/v1/auth/login` e `/api/v1/auth/refresh`) são marcados sem exigência de Bearer token.
 
 ### Autenticação
 

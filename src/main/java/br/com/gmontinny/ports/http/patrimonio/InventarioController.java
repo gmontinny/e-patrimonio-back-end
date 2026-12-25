@@ -2,6 +2,14 @@ package br.com.gmontinny.ports.http.patrimonio;
 
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.domain.patrimonio.InventarioAnual;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -19,6 +27,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/patrimonio/inventarios")
+@Tag(name = "Patrimônio — Inventário Anual", description = "Campanhas anuais de inventário físico-financeiro por Unidade Gestora (`ABERTO` → `EM_ANDAMENTO` → `ENCERRADO`) e conferência *in loco* de itens.")
 public class InventarioController {
 
     private final PatrimonioService service;
@@ -27,6 +36,13 @@ public class InventarioController {
 
     @PostMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).CREATE)")
+    @Operation(summary = "Criar campanha de inventário anual",
+            description = "Abre um inventário físico-financeiro (status inicial `ABERTO`) para uma Unidade Gestora e exercício, vinculado à portaria da comissão. Requer permissão `patrimonio:inserir`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Inventário criado com sucesso.",
+                    headers = @Header(name = "Location", description = "URI do inventário criado.", schema = @Schema(type = "string", example = "/api/v1/patrimonio/inventarios/1"))),
+            @ApiResponse(responseCode = "422", description = "Dados inválidos.", content = @Content(mediaType = "application/problem+json"))
+    })
     ResponseEntity<InventarioResponse> criar(@Valid @RequestBody CriarInventarioRequest req) {
         var inv = service.criarInventario(req.unidadeGestoraId(), req.exercicio(),
                 req.numeroPortaria(), req.dataInicio());
@@ -37,27 +53,58 @@ public class InventarioController {
 
     @GetMapping("/{id}")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    ResponseEntity<InventarioResponse> buscar(@PathVariable Long id) {
+    @Operation(summary = "Buscar inventário por ID", description = "Retorna os metadados e a situação atual de uma campanha de inventário. Requer permissão `patrimonio:consultar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Inventário encontrado."),
+            @ApiResponse(responseCode = "404", description = "Inventário não encontrado.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<InventarioResponse> buscar(
+            @Parameter(description = "ID do inventário.", example = "1") @PathVariable Long id) {
         return ResponseEntity.ok(toResponse(service.findInventario(id)));
     }
 
     @PatchMapping("/{id}/iniciar")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
-    ResponseEntity<InventarioResponse> iniciar(@PathVariable Long id, @RequestParam int version) {
+    @Operation(summary = "Iniciar inventário", description = "Transiciona o inventário de `ABERTO` para `EM_ANDAMENTO`. Exige `version`. Requer permissão `patrimonio:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Inventário iniciado."),
+            @ApiResponse(responseCode = "404", description = "Inventário não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "409", description = "Conflito de versão.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Transição inválida (inventário não está `ABERTO`).", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<InventarioResponse> iniciar(
+            @Parameter(description = "ID do inventário.", example = "1") @PathVariable Long id,
+            @Parameter(description = "Versão atual do registro.", example = "0") @RequestParam int version) {
         return ResponseEntity.ok(toResponse(service.iniciarInventario(id, version)));
     }
 
     @PatchMapping("/{id}/encerrar")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
-    ResponseEntity<InventarioResponse> encerrar(@PathVariable Long id,
-                                                 @Valid @RequestBody EncerrarRequest req) {
+    @Operation(summary = "Encerrar inventário", description = "Finaliza a campanha (`EM_ANDAMENTO` → `ENCERRADO`) registrando a data de encerramento. Exige `version`. Requer permissão `patrimonio:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Inventário encerrado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Inventário não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "409", description = "Conflito de versão.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Transição inválida ou data de encerramento inválida.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<InventarioResponse> encerrar(
+            @Parameter(description = "ID do inventário.", example = "1") @PathVariable Long id,
+            @Valid @RequestBody EncerrarRequest req) {
         return ResponseEntity.ok(toResponse(service.encerrarInventario(id, req.dataEncerramento(), req.version())));
     }
 
     @PostMapping("/{id}/itens")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
-    ResponseEntity<ItemResponse> registrarItem(@PathVariable Long id,
-                                                @Valid @RequestBody ItemRequest req) {
+    @Operation(summary = "Registrar item conferido no inventário",
+            description = "Registra o resultado da conferência *in loco* de um bem durante a campanha de inventário. Requer permissão `patrimonio:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Item registrado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Inventário ou bem não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Resultado inválido ou inventário já encerrado.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<ItemResponse> registrarItem(
+            @Parameter(description = "ID do inventário.", example = "1") @PathVariable Long id,
+            @Valid @RequestBody ItemRequest req) {
         var item = service.registrarItem(id, req.bemId(),
                 InventarioAnual.ResultadoItem.valueOf(req.resultado()), req.observacao());
         return ResponseEntity.ok(toItemResponse(item, id));
@@ -65,7 +112,10 @@ public class InventarioController {
 
     @GetMapping("/{id}/itens")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    ResponseEntity<CollectionModel<ItemResponse>> listarItens(@PathVariable Long id) {
+    @Operation(summary = "Listar itens conferidos do inventário", description = "Lista todos os bens conferidos e suas divergências dentro de um inventário. Requer permissão `patrimonio:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Lista de itens retornada com sucesso.")
+    ResponseEntity<CollectionModel<ItemResponse>> listarItens(
+            @Parameter(description = "ID do inventário.", example = "1") @PathVariable Long id) {
         var items = service.itensInventario(id).stream().map(i -> toItemResponse(i, id)).toList();
         return ResponseEntity.ok(CollectionModel.of(items,
                 linkTo(methodOn(InventarioController.class).listarItens(id)).withSelfRel()));
@@ -88,26 +138,36 @@ public class InventarioController {
         return r;
     }
 
+    @Schema(name = "CriarInventarioRequest", description = "Dados para abertura de campanha anual de inventário.")
     record CriarInventarioRequest(
-            @NotNull @Positive Long unidadeGestoraId,
-            @NotNull Integer exercicio,
-            @NotBlank String numeroPortaria,
-            @NotNull LocalDate dataInicio) {}
+            @Schema(description = "ID da Unidade Gestora inventariada.", example = "1") @NotNull @Positive Long unidadeGestoraId,
+            @Schema(description = "Ano de exercício do inventário.", example = "2025") @NotNull Integer exercicio,
+            @Schema(description = "Número da portaria que designou a Comissão de Inventário.", example = "Portaria nº 142/2025") @NotBlank String numeroPortaria,
+            @Schema(description = "Data de início da campanha (ISO-8601).", example = "2025-11-01") @NotNull LocalDate dataInicio) {}
 
+    @Schema(name = "InventarioEncerrarRequest", description = "Dados para encerramento de inventário.")
     record EncerrarRequest(
-            @NotNull LocalDate dataEncerramento,
-            @NotNull Integer version) {}
+            @Schema(description = "Data de encerramento da campanha (ISO-8601).", example = "2025-12-15") @NotNull LocalDate dataEncerramento,
+            @Schema(description = "Versão atual do registro.", example = "1") @NotNull Integer version) {}
 
+    @Schema(name = "InventarioItemRequest", description = "Resultado da conferência in loco de um bem.")
     record ItemRequest(
-            @NotBlank String bemId,
-            @NotBlank String resultado,
-            String observacao) {}
+            @Schema(description = "Número de tombamento do bem conferido.", example = "PAT-2025-0001") @NotBlank String bemId,
+            @Schema(description = "Resultado da conferência física.", example = "ENCONTRADO",
+                    allowableValues = {"ENCONTRADO", "NAO_LOCALIZADO", "OUTRO_SETOR", "SEM_TOMBAMENTO"}) @NotBlank String resultado,
+            @Schema(description = "Observações sobre o estado ou divergência encontrada.", example = "Plaqueta legível, em uso normal") String observacao) {}
 
+    @Schema(name = "InventarioResponse", description = "Representação HATEOAS de uma campanha de inventário.")
     static class InventarioResponse extends RepresentationModel<InventarioResponse> {
-        public final Long id, unidadeGestoraId;
-        public final int exercicio, version;
-        public final String numeroPortaria, situacao;
-        public final LocalDate dataInicio, dataEncerramento;
+        @Schema(description = "ID do inventário.", example = "1") public final Long id;
+        @Schema(description = "ID da Unidade Gestora.", example = "1") public final Long unidadeGestoraId;
+        @Schema(description = "Exercício (ano).", example = "2025") public final int exercicio;
+        @Schema(description = "Versão atual do registro.", example = "0") public final int version;
+        @Schema(description = "Número da portaria.", example = "Portaria nº 142/2025") public final String numeroPortaria;
+        @Schema(description = "Situação da campanha.", example = "ABERTO", allowableValues = {"ABERTO", "EM_ANDAMENTO", "ENCERRADO"}) public final String situacao;
+        @Schema(description = "Data de início.", example = "2025-11-01") public final LocalDate dataInicio;
+        @Schema(description = "Data de encerramento.", example = "2025-12-15") public final LocalDate dataEncerramento;
+
         InventarioResponse(Long id, Long unidadeGestoraId, int exercicio, String numeroPortaria,
                            String situacao, LocalDate dataInicio, LocalDate dataEncerramento, int version) {
             this.id = id; this.unidadeGestoraId = unidadeGestoraId; this.exercicio = exercicio;
@@ -116,12 +176,19 @@ public class InventarioController {
         }
     }
 
+    @Schema(name = "InventarioItemResponse", description = "Representação HATEOAS de um item conferido no inventário.")
     static class ItemResponse extends RepresentationModel<ItemResponse> {
-        public final Long id, inventarioId;
-        public final String bemId, resultado, observacao;
+        @Schema(description = "ID do item de inventário.", example = "1") public final Long id;
+        @Schema(description = "ID da campanha de inventário.", example = "1") public final Long inventarioId;
+        @Schema(description = "Número de tombamento do bem.", example = "PAT-2025-0001") public final String bemId;
+        @Schema(description = "Resultado da conferência.", example = "ENCONTRADO",
+                allowableValues = {"ENCONTRADO", "NAO_LOCALIZADO", "OUTRO_SETOR", "SEM_TOMBAMENTO"}) public final String resultado;
+        @Schema(description = "Observações.") public final String observacao;
+
         ItemResponse(Long id, Long inventarioId, String bemId, String resultado, String observacao) {
             this.id = id; this.inventarioId = inventarioId; this.bemId = bemId;
             this.resultado = resultado; this.observacao = observacao;
         }
     }
 }
+

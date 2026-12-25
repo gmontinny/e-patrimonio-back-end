@@ -523,6 +523,17 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `compose.yaml`: adicionado `healthcheck` (`vault status -address=http://127.0.0.1:8200`) no serviço `vault`, atualizado `depends_on.vault.condition` do serviço `app` para `service_healthy`, mapeado `SPRING_CLOUD_VAULT_TOKEN` e mantido `AUTH_JWT_SECRET_BASE64` como fallback de dev (sobrescrito pelo Vault em `secret/gmontinny` em produção).
   - `application.yml`: `spring.cloud.vault.token` configurado como `${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`.
 
+#### Enriquecimento Completo da Documentação Swagger / OpenAPI 3 ✅
+- **`OpenApiConfig.java`:**
+  - Descrição geral em Markdown com guia prático de autenticação (`login` → `Authorize`), convenções de permissão, concorrência otimista (`version`), HATEOAS (`_links`), erros RFC 9457 (`ProblemDetail`) e rate limit (`429`).
+  - Adicionado grupo padrão `0-todos` (**"0. Todos os Endpoints"**) e reordenados os 5 grupos por módulo (`1. Autenticação`, `2. Contas e Identidade`, `3. Catálogo`, `4. Patrimônio`, `5. Integração TCE`).
+  - `OpenApiCustomizer` global registrando o schema `ProblemDetail` (RFC 9457) e adicionando automaticamente `401`, `403` (em endpoints protegidos) e `429` (com cabeçalho `Retry-After`) em todas as operações.
+- **Todos os 19 controllers e seus DTOs:**
+  - `@Tag` legível e descritiva por recurso (com `AccountController` segmentado em 4 tags: `Contas de Usuário`, `Perfis (Roles)`, `Recursos Protegidos` e `Permissões`).
+  - `@Operation(summary, description)` detalhando regras de negócio e permissão exigida; `@SecurityRequirements` vazio em `/api/v1/auth/login` e `/api/v1/auth/refresh` (removendo o cadeado dos endpoints públicos).
+  - `@ApiResponses` precisos (`200`, `201` + cabeçalho `Location`, `204`, `404`, `409`, `422`) e `@Parameter` nos parâmetros de rota/query.
+  - `@Schema(name, description, example, allowableValues)` em todos os DTOs de Request e Response com nomes únicos (evitando colisões de schema na visão `0. Todos os Endpoints`) e exemplos prontos para *Try it out*.
+
 #### Auditoria de Variáveis de Ambiente ✅
 - **Lacuna 1 corrigida:** `CORS_ALLOWED_ORIGINS` não estava sendo passada ao serviço `app` no `compose.yaml` → adicionada com `${CORS_ALLOWED_ORIGINS:-http://localhost:4200}`.
 - **Lacuna 2 documentada:** `AUTH_JWT_SECRET_BASE64` é sobrescrita pelo Vault (`secret/gmontinny`) em produção e mantida como fallback de dev no `compose.yaml`.
@@ -532,13 +543,18 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 
 | Variável | `.env` / `.env.example` | `compose.yaml` | `application.yml` |
 |---|---|---|---|
+| `APP_PORT` | ✅ | ✅ (`127.0.0.1:${APP_PORT:-8080}:8080`) | ✅ (`server.port`) |
+| `POSTGRES_PORT` | ✅ | ✅ (`127.0.0.1:${POSTGRES_PORT:-5432}:5432`) | ✅ (`datasource.url`) |
 | `POSTGRES_DB` | ✅ | ✅ (`:?`) | ✅ (fallback) |
 | `POSTGRES_USER` | ✅ | ✅ (`:?`) | ✅ (fallback) |
 | `POSTGRES_PASSWORD` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `MONGO_PORT` | ✅ | ✅ (`127.0.0.1:${MONGO_PORT:-27017}:27017`) | ✅ (`spring.mongodb.port`) |
 | `MONGO_DATABASE` | ✅ | ✅ (`SPRING_MONGODB_DATABASE`, `:?`) | ✅ (`spring.mongodb.database`) |
 | `MONGO_ROOT_USERNAME` | ✅ | ✅ (`SPRING_MONGODB_USERNAME`, `:?`) | ✅ (`spring.mongodb.username`) |
 | `MONGO_ROOT_PASSWORD` | ✅ | ✅ (`SPRING_MONGODB_PASSWORD`, `:?`) | ✅ (`spring.mongodb.password`) |
+| `REDIS_PORT` | ✅ | ✅ (`127.0.0.1:${REDIS_PORT:-6379}:6379` + `SPRING_DATA_REDIS_PORT`) | ✅ (`spring.data.redis.port`) |
 | `AUTH_JWT_SECRET_BASE64` | ✅ | ✅ (`:?`, fallback dev; Vault sobrescreve em prod) | ✅ (`${AUTH_JWT_SECRET_BASE64:}`) |
+| `VAULT_PORT` | ✅ | ✅ (`127.0.0.1:${VAULT_PORT:-8200}:8200`) | ✅ (`spring.cloud.vault.uri`) |
 | `VAULT_TOKEN` | ✅ | ✅ (`SPRING_CLOUD_VAULT_TOKEN` / `VAULT_DEV_ROOT_TOKEN_ID`) | ✅ (`${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`) |
 | `CORS_ALLOWED_ORIGINS` | ✅ | ✅ (`:-http://localhost:4200`) | ✅ (fallback) |
 
