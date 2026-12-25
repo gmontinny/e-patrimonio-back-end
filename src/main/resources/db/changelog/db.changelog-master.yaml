@@ -454,6 +454,22 @@ databaseChangeLog:
               - column: {name: pode_excluir, valueBoolean: true}
               - column: {name: version, valueNumeric: 0}
 
+  # ==========================================================================
+  # SEED v3 — Corrige CPF do admin inicial (00000000000 sem aspas no YAML era salvo como '0')
+  # ==========================================================================
+  - changeSet:
+      id: auth-seed-3
+      author: gmontinny
+      context: "!test"
+      changes:
+        - update:
+            tableName: auth_user
+            columns:
+              - column:
+                  name: cpf
+                  value: '00000000000'
+            where: id = '00000000-0000-0000-0000-000000000001' AND cpf = '0'
+
   - include:
       file: classpath:db/changelog/catalogo.yaml
 
