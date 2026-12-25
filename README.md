@@ -15,7 +15,8 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Segurança | Spring Security + JWT (HMAC-SHA256) + Refresh Token |
 | Secrets | HashiCorp Vault 1.17 |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
-| Mapeamento | MapStruct (request/response DTOs) |
+| Mapeamento | MapStruct (request/response DTOs) + Lombok |
+| Geoespacial | Hibernate Spatial + JTS (PostGIS) |
 | Validação | Jakarta Validation (Bean Validation) |
 | Hypermedia | Spring HATEOAS |
 | Rate Limit | Bucket4j 8.10.1 + Redis (LettuceBasedProxyManager) |
@@ -30,19 +31,25 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 br.com.gmontinny
 ├── domain/
 │   ├── catalogo/         # Material, Modelo, Local, Subgrupo, Marca, Setor, Grupo, Secretaria, Fornecedor
-│   └── patrimonio/       # BemPatrimonial, Transferencia, Baixa, ParametroDepreciacao, LancamentoDepreciacao
+│   ├── patrimonio/       # BemPatrimonial, Transferencia, Baixa, ParametroDepreciacao, LancamentoDepreciacao
+│   │                    #   Ente, UnidadeGestora, InventarioAnual, TermoResponsabilidade
+│   └── integracao/       # RemessaTce, CriticaValidacao, MapeamentoDominioTce
 ├── application/
 │   ├── catalogo/         # CatalogoService, CatalogoStore
 │   ├── identity/         # AuthService, AccountService, IdentityStore
-│   └── patrimonio/       # PatrimonioService, PatrimonioStore
+│   ├── patrimonio/       # PatrimonioService, PatrimonioStore
+│   └── integracao/       # ExportadorTcePort, IntegracaoStore, IntegracaoTceService
 ├── infrastructure/
-│   ├── persistence/      # JPA entities, JpaIdentityStore, JpaCatalogoStore, JpaPatrimonioStore
+│   ├── persistence/      # JPA entities, JpaIdentityStore, JpaCatalogoStore, JpaPatrimonioStore, JpaIntegracaoStore
 │   ├── audit/            # AuditEvent (MongoDB), AuditAspect (AOP), @Auditable, AuditWriter
+│   ├── integracao/       # TceExporterRegistry, NacionalMcaspExporter, AplicMtExporter (+ XSD validator)
 │   └── config/           # SecurityConfiguration, MongoConfig, RedisConfig, JpaTransactionConfig
 └── ports/
     └── http/
         ├── catalogo/     # Controllers + DTOs do catálogo (9 controllers)
-        ├── patrimonio/   # BemPatrimonialController, TransferenciaController, BaixaController, DepreciacaoController
+        ├── patrimonio/   # BemPatrimonialController, TransferenciaController, BaixaController,
+        │                #   DepreciacaoController, EnteController, InventarioController,
+        │                #   TermoResponsabilidadeController
         └── identity/     # AuthController, AccountController, GlobalExceptionHandler
 ```
 
@@ -109,9 +116,12 @@ src/main/resources/db/changelog/
 │                              #   auth_role, auth_recurso, auth_permissao
 ├── catalogo.yaml              # Catálogo: material, modelo, local, subgrupo, marca, setor,
 │                              #   grupo, secretaria, fornecedor (+ PostGIS)
-└── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
-                               #   parametro_depreciacao, lancamento_depreciacao
-                               #   + patrimonio-6: geometry(Point,4326) + índices GIST
+├── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
+│                              #   parametro_depreciacao, lancamento_depreciacao
+│                              #   + patrimonio-6: geometry(Point,4326) + índices GIST
+│                              #   + ente, unidade_gestora, inventario_anual,
+│                              #     inventario_item, termo_responsabilidade
+└── integracao.yaml            # Integração TCE: tce_mapeamento_dominio, remessa_tce
 ```
 
 ### Modelo de identidade (espelho do legado)
@@ -266,6 +276,20 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `POST` | `/api/v1/patrimonio/bens/{id}/depreciacao/apurar` | Apura depreciação de uma competência |
 | `GET` | `/api/v1/patrimonio/bens/{id}/depreciacao/historico` | Histórico de lançamentos |
 | `GET` | `/api/v1/patrimonio/bens/{id}/depreciacao/simulacao` | Simula depreciação completa (sem persistir) |
+| `GET` | `/api/v1/patrimonio/bens/{id}/termos` | Histórico de termos de responsabilidade |
+| `POST` | `/api/v1/patrimonio/bens/{id}/termos` | Emite termo de responsabilidade |
+| `PATCH` | `/api/v1/patrimonio/bens/{id}/termos/vigente/encerrar` | Encerra termo vigente |
+| `GET` | `/api/v1/patrimonio/entes` | Lista entes |
+| `POST` | `/api/v1/patrimonio/entes` | Cadastra ente |
+| `GET` | `/api/v1/patrimonio/entes/{id}` | Busca ente |
+| `GET` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Lista UGs do ente |
+| `POST` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Cadastra UG no ente |
+| `POST` | `/api/v1/patrimonio/inventarios` | Cria inventário anual |
+| `GET` | `/api/v1/patrimonio/inventarios/{id}` | Busca inventário |
+| `PATCH` | `/api/v1/patrimonio/inventarios/{id}/iniciar` | Inicia inventário |
+| `PATCH` | `/api/v1/patrimonio/inventarios/{id}/encerrar` | Encerra inventário |
+| `POST` | `/api/v1/patrimonio/inventarios/{id}/itens` | Registra item no inventário |
+| `GET` | `/api/v1/patrimonio/inventarios/{id}/itens` | Lista itens do inventário |
 
 Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 
@@ -319,7 +343,7 @@ O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64
 | 6 | Validação final e entrega de contrato ao Front-End | ✅ |
 | 7 | Hardening: JWT autoria, DELETE físico bloqueado, PostGIS GIST, depreciação exata, Vault ativo | ✅ |
 | 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
-| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) | 🔧 Em andamento |
+| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) — domínio ✅, application ✅, infrastructure ✅, controller ⏳ | 🔧 Em andamento |
 | 10 | Homologação nacional com Testcontainers | ⏳ |
 
 ---
