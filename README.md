@@ -319,7 +319,7 @@ O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64
 | 6 | Validação final e entrega de contrato ao Front-End | ✅ |
 | 7 | Hardening: JWT autoria, DELETE físico bloqueado, PostGIS GIST, depreciação exata, Vault ativo | ✅ |
 | 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
-| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) | ⏳ |
+| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) | 🔧 Em andamento |
 | 10 | Homologação nacional com Testcontainers | ⏳ |
 
 ---

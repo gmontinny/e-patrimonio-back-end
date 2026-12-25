@@ -380,20 +380,6 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `PatrimonioService`: `criarEnte`, `findEnte`, `listarEntes`, `criarUnidadeGestora`, `findUnidadeGestora`, `listarUnidadesGestoras`, `emitirTermo`, `encerrarTermo`, `historicoTermos`, `aceitarTransferencia`, `recusarTransferencia`, `baixarBem` (sobrecarga com modalidade/processo/laudo/valor), `criarInventario`, `findInventario`, `iniciarInventario`, `encerrarInventario`, `registrarItem`, `itensInventario`.
   - Controllers: `EnteController` (GET/POST entes + GET/POST UGs), `TermoResponsabilidadeController` (GET histórico, POST emitir, PATCH encerrar), `InventarioController` (POST criar, GET buscar, PATCH iniciar/encerrar, POST/GET itens). `TransferenciaController` + `BaixaController` evoluídos.
   - BUILD SUCCESSFUL — todos os testes de domínio passando.
-**Objetivo:** Tornar o núcleo patrimonial aderente a qualquer Estado ou Município do Brasil (NBC TSP 07, MCASP, PCASP, Decreto Federal nº 9.373/2018 e decretos estaduais equivalentes como o Decreto MT nº 194/2015).
-- **Ações:**
-  1. **Hierarquia Multi-Ente / Multi-UF:** Criar agregados `Ente` (UF, código IBGE, esfera, CNPJ) e `UnidadeGestora (UG)`, vinculando `Secretaria` → `UnidadeGestora` → `Ente`, com isolamento de acesso e consulta por ente/UG.
-  2. **Incorporação, PCASP e Conservação:** Evoluir `BemPatrimonial`, `Grupo` e `Subgrupo` com conta contábil PCASP, tipo de incorporação, data de aquisição/incorporação, empenho, nota fiscal, processo administrativo/licitatório, estado de conservação e classificação de inservibilidade.
-  3. **Guarda Patrimonial e Termo de Responsabilidade:** Modelar servidor guardião (CPF/matrícula), emissão/histórico de Termos de Responsabilidade e evoluir `Transferencia` com responsável origem → destino, motivo e workflow de aceite (`EM_TRANSITO` → `RECEBIDA` / `RECUSADA`).
-  4. **Baixa Patrimonial Formalizada:** Evoluir `Baixa` com motivo/modalidade padronizada, número do processo administrativo, laudo/ata da comissão, justificativa, referência a B.O./sindicância (quando extravio/sinistro) e registro do valor contábil baixado.
-  5. **Depreciação Corporativa, Reavaliação e Impairment:**
-     - Tabela padrão parametrizável por `Ente` + conta PCASP/subgrupo (vida útil e percentual residual padrão).
-     - Flag `depreciavel` no bem (excluindo bens históricos/culturais/terrenos).
-     - Endpoint e rotina de **apuração mensal em lote** por UG/Secretaria (idempotente).
-     - Suporte a eventos de **reavaliação** e **impairment** com recálculo prospectivo da base depreciável.
-  6. **Módulo de Inventário Físico-Financeiro Anual:** Criar contexto/agregados de `InventarioAnual`, `ComissaoInventario` (portaria/membros), `ItemInventario` (conferência *in loco* e divergências) e relatório/endpoint de conciliação Físico × Contábil.
-  7. **Preparação para Bens Imóveis (opcional/extensível):** Documentar e manter fronteira extensível para matrícula, inscrição/SIGEF e `MultiPolygon` PostGIS.
-- **Checkpoint:** Fluxo completo Incorporação → Termo de Responsabilidade → Alocação/Transferência com Aceite → Depreciação em Lote → Inventário Anual → Baixa Formal funcionando ponta a ponta com Liquibase, Swagger, HATEOAS, `@PreAuthorize` e auditoria MongoDB.
 
 ### Fase 9 — Módulo Plugável de Prestação de Contas (TCEs — Padrão Nacional + APLIC TCE-MT) ⏳
 **Objetivo:** Implementar o Bounded Context de prestação de contas e integração contábil agnóstico de UF, com o **APLIC (TCE-MT)** como primeiro adaptador estadual oficial.
