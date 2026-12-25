@@ -243,3 +243,36 @@ databaseChangeLog:
                   name: bairro
                   type: varchar(100)
                   constraints: { nullable: false }
+
+  # ==========================================================================
+  # SEED — Catálogo base de Dados Abertos (CATMAT + FIPE + fabricantes TI/escritório)
+  # Aplicado em todos os ambientes exceto `test`. SQL idempotente (WHERE NOT EXISTS).
+  # ==========================================================================
+  - changeSet:
+      id: catalogo-seed-1
+      author: gmontinny
+      context: "!test"
+      changes:
+        - sqlFile:
+            path: db/changelog/seed/catalogo-seed.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: true
+
+  # ==========================================================================
+  # SEED DEV — Amostra de fornecedores PJ reais (SICAF/MT + BrasilAPI)
+  # Aplicado apenas quando `spring.liquibase.contexts` inclui `dev`.
+  # Em produção, defina SPRING_LIQUIBASE_CONTEXTS=prod para não carregar esta amostra.
+  # ==========================================================================
+  - changeSet:
+      id: catalogo-seed-fornecedores-dev
+      author: gmontinny
+      context: "dev"
+      dbms: postgresql
+      changes:
+        - sqlFile:
+            path: db/changelog/seed/catalogo-fornecedores-dev.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: true
+

@@ -11,6 +11,7 @@ build/
 # Logs e arquivos temporários de diagnóstico
 *.txt
 !README.md
+scripts/data/
 
 ### STS ###
 .apt_generated

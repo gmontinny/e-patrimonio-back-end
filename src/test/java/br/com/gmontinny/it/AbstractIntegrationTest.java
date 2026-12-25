@@ -16,6 +16,7 @@ import org.testcontainers.utility.DockerImageName;
         properties = {
                 "spring.cloud.vault.enabled=false",
                 "spring.docker.compose.enabled=false",
+                "spring.liquibase.contexts=test",
                 "AUTH_JWT_SECRET_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
         }
 )

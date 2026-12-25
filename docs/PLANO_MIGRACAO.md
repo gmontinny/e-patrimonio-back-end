@@ -557,6 +557,13 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 | `VAULT_PORT` | ✅ | ✅ (`127.0.0.1:${VAULT_PORT:-8200}:8200`) | ✅ (`spring.cloud.vault.uri`) |
 | `VAULT_TOKEN` | ✅ | ✅ (`SPRING_CLOUD_VAULT_TOKEN` / `VAULT_DEV_ROOT_TOKEN_ID`) | ✅ (`${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`) |
 | `CORS_ALLOWED_ORIGINS` | ✅ | ✅ (`:-http://localhost:4200`) | ✅ (fallback) |
+| `SPRING_LIQUIBASE_CONTEXTS` | ✅ | ✅ (`:-dev`, use `prod` em produção) | ✅ (nativo Spring Boot; `test` nos testes) |
+
+#### Seeds Versionados do Catálogo no Liquibase (Dados Abertos) ✅
+- `scripts/import_catalogo_dados_abertos.py`: extrator Python (stdlib-only) das APIs oficiais **Compras.gov.br (CATMAT + SICAF)**, **Tabela FIPE** e **BrasilAPI** com flags `--export-liquibase` e `--apply-docker`.
+- `src/main/resources/db/changelog/seed/catalogo-seed.sql` (`catalogo-seed-1`, `context: "!test"`): carga idempotente (`WHERE NOT EXISTS`) de 9 grupos CATMAT, 88 subgrupos, 1.372 materiais (PDMs), 26 marcas e 233 modelos.
+- `src/main/resources/db/changelog/seed/catalogo-fornecedores-dev.sql` (`catalogo-seed-fornecedores-dev`, `context: "dev"`, `dbms: postgresql`): amostra de 30 fornecedores PJ ativos (SICAF/MT) carregada apenas em `dev`.
+- Isolamento de testes: `spring.liquibase.contexts=test` configurado em `build.gradle` e nos testes `@SpringBootTest` para pular seeds durante a suíte automatizada.
 
 ---
 

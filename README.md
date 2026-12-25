@@ -90,6 +90,7 @@ cp .env.example .env
 | `VAULT_PORT` | Porta do HashiCorp Vault publicada em `127.0.0.1` (padrão: `8200`) |
 | `VAULT_TOKEN` | Token do HashiCorp Vault (injetado como `SPRING_CLOUD_VAULT_TOKEN` no Docker Compose) |
 | `CORS_ALLOWED_ORIGINS` | Origens CORS permitidas (ex.: `https://patrimonio.municipio.gov.br`) |
+| `SPRING_LIQUIBASE_CONTEXTS` | Contexto Liquibase (`dev` no Docker Compose carrega catálogo base + amostra de fornecedores; use `prod` em produção para pular fornecedores de dev) |
 
 Gerar uma chave JWT segura:
 
@@ -110,6 +111,23 @@ docker compose up -d postgres mongodb redis vault
 ```
 
 O LiquiBase aplicará todas as migrations automaticamente na primeira execução.
+
+### 4. (Opcional) Atualizar/regerar seeds do catálogo a partir de Dados Abertos
+
+O catálogo inicial já é **versionado no Liquibase** e aplicado automaticamente na subida:
+- `catalogo-seed-1` (`context: "!test"` → [catalogo-seed.sql](src/main/resources/db/changelog/seed/catalogo-seed.sql)): 9 grupos CATMAT de bens permanentes, 88 subgrupos, 1.372 materiais (PDMs), 26 marcas e 233 modelos (Tabela FIPE + fabricantes corporativos).
+- `catalogo-seed-fornecedores-dev` (`context: "dev"` → [catalogo-fornecedores-dev.sql](src/main/resources/db/changelog/seed/catalogo-fornecedores-dev.sql)): amostra de 30 fornecedores PJ ativos (SICAF/MT + BrasilAPI) — ignorada em produção quando `SPRING_LIQUIBASE_CONTEXTS=prod`.
+- Nos testes (`./gradlew test`), `spring.liquibase.contexts=test` desabilita os seeds para manter a suíte rápida e isolada.
+
+Para atualizar os dados a partir das APIs oficiais (**Compras.gov.br**, **FIPE** e **BrasilAPI**), use [import_catalogo_dados_abertos.py](scripts/import_catalogo_dados_abertos.py):
+
+```bash
+# Regerar os arquivos SQL versionados no Liquibase
+python scripts/import_catalogo_dados_abertos.py --export-liquibase
+
+# Ou baixar e aplicar diretamente no PostgreSQL do Docker Compose (limpando o cache Redis)
+python scripts/import_catalogo_dados_abertos.py --grupos 70,71,23 --uf MT --fornecedores 50 --apply-docker
+```
 
 ---
 

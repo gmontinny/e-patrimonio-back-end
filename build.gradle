@@ -60,4 +60,5 @@ dependencyManagement {
 tasks.named('test') {
     useJUnitPlatform()
     jvmArgs '-Xmx512m'
+    systemProperty 'spring.liquibase.contexts', 'test'
 }
