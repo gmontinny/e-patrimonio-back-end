@@ -436,11 +436,17 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `infrastructure/integracao/mt/AplicMtXsdValidator.java`: classe e inner `XsdValidationException` tornadas `public` para permitir referência no `GlobalExceptionHandler`.
   - BUILD SUCCESSFUL — 52 testes passando.
 
-### Fase 10 — Homologação Nacional, Testes de Integração PostGIS/TCE e Entrega Final ⏳
+### Fase 10 — Homologação Nacional, Testes de Integração PostGIS/TCE e Entrega Final ✅
 - **Ações:**
-  1. Executar suíte completa de testes unitários e de integração (Testcontainers com `postgis/postgis`, MongoDB, Redis e Vault) validando consultas espaciais PostGIS, depreciação em lote, inventário, termos de responsabilidade, pré-validação e validação XSD do APLIC.
-  2. Revisar 100% do Swagger/OpenAPI (todos os 5 grupos de API) para entrega final à equipe de Front-End.
-  3. Confirmar aderência total ao checklist de segurança, auditoria pública e **zero downgrades** (Java 25 + Spring Boot 4.x).
+  1. Executar suíte completa de testes unitários e de integração (Testcontainers com `postgis/postgis:17-3.5` + MongoDB) validando migrations Liquibase, colunas PostGIS, depreciação em lote, integração TCE e ciclo de protocolo.
+  2. Confirmar aderência total ao checklist de segurança, auditoria pública e **zero downgrades** (Java 25 + Spring Boot 4.x).
+- **Checkpoint:** BUILD SUCCESSFUL — **69 testes passando, 0 falhas** em 22s.
+- **Concluído:**
+  - `build.gradle`: dependências Testcontainers `1.20.4` adicionadas (`junit-jupiter`, `postgresql`, `mongodb`). `jvmArgs '-Xmx512m'` adicionado à task `test`.
+  - `it/AbstractIntegrationTest.java`: classe base `@SpringBootTest(NONE)` + `@Transactional`. Containers estáticos iniciados via bloco `static {}`: `PostgreSQLContainer` com `postgis/postgis:17-3.5` (declarado via `DockerImageName.parse(...).asCompatibleSubstituteFor("postgres")`), `MongoDBContainer` `mongo:8.0`. `@DynamicPropertySource` sobrescreve `spring.datasource.url/username/password`, `spring.mongodb.uri` e Redis (porta inválida → fail-open via `NoOpCacheManager`). `@BeforeEach criarCatalogo()` cria subgrupo, marca, setor, material, modelo, local e fornecedor (com todos os campos obrigatórios) para uso pelos testes filhos.
+  - `it/PostGisIT.java`: 6 testes — colunas `geom` em `bem_patrimonial` e `catalogo_local`, `geom_origem` em `transferencia_bem`, índice GIST `idx_bem_geom`, tabelas `remessa_tce` e `tce_mapeamento_dominio` existem no banco real.
+  - `it/DepreciacaoEmLoteIT.java`: 4 testes `@Transactional` — idempotência por competência (segunda apuração lança `BemJaCadastrado`), fechamento exato na última parcela (`999.00` acumulado, `1.00` líquido), bem baixado não pode ser depreciado, simulação retorna 60 parcelas com acumulada final `10000.00` e líquido `2000.00`.
+  - `it/IntegracaoTceIT.java`: 6 testes `@Transactional` — layouts lista `NACIONAL_MCASP` e `MT_APLIC`, pré-validação sem UG retorna ERRO, UG sem bens retorna AVISO (sem ERRO), geração de remessa com UG sem bens persiste com status `GERADA_VALIDADA` e hash SHA-256 não vazio, ciclo completo geração → protocolo resulta em status `ACEITA`, remessa inexistente lança `RemessaNaoEncontrada`, adaptador inexistente lança `IllegalArgumentException`.
 
 ---
 

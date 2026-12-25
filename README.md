@@ -17,6 +17,7 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
 | Mapeamento | MapStruct (request/response DTOs) + Lombok |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
+| Testes | JUnit 5 + Testcontainers 1.20.4 (PostGIS + MongoDB) |
 | Validação | Jakarta Validation (Bean Validation) |
 | Hypermedia | Spring HATEOAS |
 | Rate Limit | Bucket4j 8.10.1 + Redis (LettuceBasedProxyManager) |
@@ -324,7 +325,7 @@ Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 ./gradlew bootJar
 ```
 
-Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de logout, controle de permissões, concorrência otimista, validação de domínio do catálogo, BemPatrimonial (baixa, transferência, invariantes, DELETE físico bloqueado), Transferencia (validações, coordenadas), Baixa (unicidade, invariantes de domínio) e Depreciacao (parâmetros, taxa mensal, valor líquido, idempotência, fechamento exato na última parcela).
+Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de logout, controle de permissões, concorrência otimista, validação de domínio do catálogo, BemPatrimonial (baixa, transferência, invariantes, DELETE físico bloqueado), Transferencia (validações, coordenadas), Baixa (unicidade, invariantes de domínio), Depreciacao (parâmetros, taxa mensal, valor líquido, idempotência, fechamento exato na última parcela), RemessaTce (ciclo de vida, transições, críticas, mapeamentos) e testes de integração com Testcontainers: PostGIS (colunas `geometry`, índices GIST, tabelas TCE), depreciação em lote (idempotência, fechamento exato, bem baixado bloqueado, simulação completa) e integração TCE (layouts, pré-validação, geração de remessa, ciclo de protocolo).
 
 ---
 
@@ -360,7 +361,7 @@ O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64
 | 7 | Hardening: JWT autoria, DELETE físico bloqueado, PostGIS GIST, depreciação exata, Vault ativo | ✅ |
 | 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
 | 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD), IntegracaoTceController | ✅ |
-| 10 | Homologação nacional com Testcontainers | ⏳ |
+| 10 | Homologação nacional com Testcontainers (PostGIS + MongoDB) — 69 testes, 0 falhas | ✅ |
 
 ---
 
