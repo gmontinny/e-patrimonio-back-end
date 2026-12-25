@@ -133,7 +133,7 @@ python scripts/import_catalogo_dados_abertos.py --grupos 70,71,23 --uf MT --forn
 
 ## Primeiro Acesso — Usuário Administrador
 
-O banco sobe com um usuário administrador pré-cadastrado via Liquibase (changesets `auth-seed-1` e `auth-seed-2`, contexto `!test`).
+O banco sobe com um usuário administrador pré-cadastrado via Liquibase (changesets `auth-seed-1`, `auth-seed-2` e `auth-seed-3`, contexto `!test`).
 
 | Campo | Valor |
 |---|---|
@@ -155,19 +155,27 @@ O schema é gerenciado inteiramente pelo **LiquiBase**. Não execute DDL manual.
 
 ```
 src/main/resources/db/changelog/
-├── db.changelog-master.yaml   # Identidade: auth_user, auth_refresh_token,
-│                              #   auth_role, auth_recurso, auth_permissao
-│                              #   auth-seed-1: role ADMIN + usuário admin inicial
-│                              #   auth-seed-2: recursos do sistema + permissões totais
-├── catalogo.yaml              # Catálogo: material, modelo, local, subgrupo, marca, setor,
-│                              #   grupo, secretaria, fornecedor (+ PostGIS)
-├── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
-│                              #   parametro_depreciacao, lancamento_depreciacao
-│                              #   + patrimonio-6: geometry(Point,4326) + índices GIST
-│                              #   + ente, unidade_gestora, inventario_anual,
-│                              #     inventario_item, termo_responsabilidade
-└── integracao.yaml            # Integração TCE: tce_mapeamento_dominio, remessa_tce
+├── db.changelog-master.yaml        # Identidade: auth_user, auth_refresh_token,
+│                                   #   auth_role, auth_recurso, auth_permissao
+│                                   #   auth-seed-1/2/3: role ADMIN, usuário admin inicial e permissões totais
+├── catalogo.yaml                   # Catálogo: material, modelo, local, subgrupo, marca, setor,
+│                                   #   grupo, secretaria, fornecedor (+ PostGIS)
+│                                   #   catalogo-seed-1 (!test) e catalogo-seed-fornecedores-dev (dev)
+├── seed/
+│   ├── catalogo-seed.sql           # 9 grupos, 88 subgrupos, 1.372 materiais (CATMAT), 26 marcas, 233 modelos
+│   └── catalogo-fornecedores-dev.sql  # 30 fornecedores PJ ativos (SICAF/MT + BrasilAPI) — somente contexto `dev`
+├── patrimonio.yaml                 # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
+│                                   #   parametro_depreciacao, lancamento_depreciacao
+│                                   #   + patrimonio-6: geometry(Point,4326) + índices GIST
+│                                   #   + ente, unidade_gestora, inventario_anual,
+│                                   #     inventario_item, termo_responsabilidade
+└── integracao.yaml                 # Integração TCE: tce_mapeamento_dominio, remessa_tce
 ```
+
+> **Conexão externa via DataGrip / DBeaver / Compass (Docker local):**
+> - **PostgreSQL:** `jdbc:postgresql://localhost:5432/patrimonio` (usuário/senha do `.env`).
+> - **MongoDB:** `mongodb://localhost:27017/patrimonio?authSource=admin` com autenticação **User & Password / SCRAM-SHA-256** (`admin` + `MONGO_ROOT_PASSWORD` do `.env`).
+> - **Redis:** `localhost:6379`.
 
 ### Modelo de identidade (espelho do legado)
 
