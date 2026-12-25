@@ -15,7 +15,7 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Segurança | Spring Security + JWT (HMAC-SHA256) + Refresh Token |
 | Secrets | HashiCorp Vault 1.17 |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
-| Mapeamento | MapStruct (request/response DTOs) + Lombok |
+| Mapeamento | Mapeamento manual (Request/Response DTOs nos controllers) |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
 | Testes | JUnit 5 + Testcontainers 1.20.4 (PostGIS + MongoDB) |
 | Validação | Jakarta Validation (Bean Validation) |
@@ -82,8 +82,9 @@ cp .env.example .env
 | `MONGO_DATABASE` | Nome do banco MongoDB |
 | `MONGO_ROOT_USERNAME` | Usuário root do MongoDB |
 | `MONGO_ROOT_PASSWORD` | Senha root do MongoDB |
-| `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) |
+| `AUTH_JWT_SECRET_BASE64` | Chave HMAC-SHA256 em Base64 (mínimo 32 bytes) — provida pelo Vault em produção |
 | `VAULT_TOKEN` | Token do HashiCorp Vault (dev mode) |
+| `CORS_ALLOWED_ORIGINS` | Origens CORS permitidas (ex.: `https://patrimonio.municipio.gov.br`) |
 
 Gerar uma chave JWT segura:
 
@@ -143,14 +144,15 @@ Todas as tabelas possuem coluna `version` para **controle de concorrência otimi
 
 - Autenticação via **CPF + senha** → retorna `accessToken` (JWT, 15 min) + `refreshToken` (7 dias)
 - Refresh token com **rotação automática** — token consumido é invalidado imediatamente
-- **Blacklist Redis**: tokens revogados no logout ficam na blacklist com TTL de 15 min
+- **Blacklist Redis**: chave `blacklist:<userId>` gravada no logout com TTL de 15 min — access token rejeitado imediatamente
 - Permissões granulares por recurso: **pode_inserir / pode_consultar / pode_alterar / pode_excluir**
 - Todos os endpoints protegidos com `@PreAuthorize` via SpEL: `@accountService.allowedByNome(...)`
-- Senhas armazenadas com **BCrypt**
+- Senhas armazenadas com **BCrypt**; parâmetros sensíveis mascarados com `[REDACTED]` na auditoria MongoDB
 - **Rate Limit distribuído** via Bucket4j + Redis: 100 req/min por IP, resposta `429` com `Retry-After`
 - Secrets de produção gerenciados pelo **Vault** — ativo no Docker Compose (`SPRING_CLOUD_VAULT_ENABLED=true`), provisionado via `scripts/vault-provision.sh`
-- `usuarioId` do operador extraído **exclusivamente do JWT** — nunca aceito no payload do cliente
+- `usuarioId` do operador extraído **exclusivamente do JWT** (UUID `String`) — nunca aceito no payload do cliente
 - Bem tombado **não pode ser excluído fisicamente** — DELETE bloqueado por invariante de serviço (422)
+- **CORS** configurável via `CORS_ALLOWED_ORIGINS` — default `http://localhost:4200`
 
 ---
 
@@ -305,7 +307,8 @@ Todos os endpoints exigem permissão no recurso `integracao_tce`.
 | `GET` | `/api/v1/integracao/tce/layouts` | Lista adaptadores disponíveis (tceCodigo + layoutVersao) |
 | `POST` | `/api/v1/integracao/tce/remessas/pre-validar` | Pré-valida dados sem persistir — retorna lista de críticas |
 | `POST` | `/api/v1/integracao/tce/remessas` | Gera e persiste remessa (bloqueia se houver crítica ERRO) |
-| `GET` | `/api/v1/integracao/tce/remessas/{id}/arquivo` | Busca remessa por id |
+| `GET` | `/api/v1/integracao/tce/remessas/{id}` | Metadados da remessa (status, hash, protocolo) |
+| `GET` | `/api/v1/integracao/tce/remessas/{id}/arquivo` | Download do arquivo gerado (ZIP ou JSON) |
 | `PATCH` | `/api/v1/integracao/tce/remessas/{id}/protocolo` | Registra protocolo TCE (ENVIADA → ACEITA) |
 
 Todas as respostas seguem **HATEOAS nível 3** com `_links`.
@@ -362,6 +365,7 @@ O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64
 | 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
 | 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD), IntegracaoTceController | ✅ |
 | 10 | Homologação nacional com Testcontainers (PostGIS + MongoDB) — 69 testes, 0 falhas | ✅ |
+| 11 | Saneamento técnico: usuarioId UUID, blacklist logout, auditoria sem senhas, download TCE, 401/403/CORS | ✅ |
 
 ---
 

@@ -44,9 +44,11 @@ public class IntegracaoTceService {
 
         var result = adaptador.exportar(enteId, unidadeGestoraId, competencia, tipoCarga);
 
+        String contentType = tceCodigo.contains("MT_APLIC") ? "application/zip" : "application/json";
         var remessa = new RemessaTce(enteId, unidadeGestoraId, tceCodigo,
                 layoutVersao, competencia, tipoCarga);
-        remessa.marcarGerada(result.hashSha256());
+        remessa.marcarGerada(result.hashSha256(), result.conteudo(),
+                result.nomeArquivo(), contentType);
         return store.saveRemessa(remessa);
     }
 

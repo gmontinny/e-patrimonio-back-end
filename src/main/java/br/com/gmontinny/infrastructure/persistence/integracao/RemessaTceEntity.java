@@ -46,4 +46,13 @@ class RemessaTceEntity {
 
     @Column(name = "remessa_origem_id")
     Long remessaOrigemId;
+
+    @Column(name = "conteudo_arquivo")
+    byte[] conteudoArquivo;
+
+    @Column(name = "nome_arquivo", length = 255)
+    String nomeArquivo;
+
+    @Column(name = "content_type", length = 50)
+    String contentType;
 }

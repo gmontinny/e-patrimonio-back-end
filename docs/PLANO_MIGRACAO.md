@@ -448,6 +448,67 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `it/DepreciacaoEmLoteIT.java`: 4 testes `@Transactional` — idempotência por competência (segunda apuração lança `BemJaCadastrado`), fechamento exato na última parcela (`999.00` acumulado, `1.00` líquido), bem baixado não pode ser depreciado, simulação retorna 60 parcelas com acumulada final `10000.00` e líquido `2000.00`.
   - `it/IntegracaoTceIT.java`: 6 testes `@Transactional` — layouts lista `NACIONAL_MCASP` e `MT_APLIC`, pré-validação sem UG retorna ERRO, UG sem bens retorna AVISO (sem ERRO), geração de remessa com UG sem bens persiste com status `GERADA_VALIDADA` e hash SHA-256 não vazio, ciclo completo geração → protocolo resulta em status `ACEITA`, remessa inexistente lança `RemessaNaoEncontrada`, adaptador inexistente lança `IllegalArgumentException`.
 
+### Fase 11 — Saneamento Técnico de Auditoria Pré-Front-End ✅
+**Objetivo:** Corrigir os 5 bugs críticos de runtime/segurança identificados na auditoria do código-fonte antes da integração definitiva com o Front-End Angular.
+- **Checkpoint:** BUILD SUCCESSFUL — **69 testes, 0 falhas**.
+
+#### Bug 1 — `usuarioId` UUID (`Long` → `String`) ✅
+- **Causa:** `Transferencia` e `Baixa` declaravam `usuarioId` como `Long`, mas o JWT emite `subject` como UUID `String`. `Long.parseLong(auth.getPrincipal())` lançava `NumberFormatException` em runtime → `usuarioId = null` → `IllegalArgumentException` no construtor do domínio → **500**.
+- **Correção:**
+  - `Transferencia` e `Baixa` (domínio): campo `usuarioId` migrado de `Long` para `String`; validação trocada de `<= 0` para `isBlank()`; construtores legados removidos (unificado em construtor completo).
+  - `TransferenciaEntity` e `BaixaEntity`: `@Column usuario_id` de `Long` para `String` (`length = 36`).
+  - `PatrimonioService`: assinaturas `transferirBem()` e `baixarBem()` atualizadas para `String usuarioId`.
+  - `TransferenciaController` e `BaixaController`: `resolveUsuarioId(auth)` retorna `auth.getPrincipal().toString()` diretamente (sem `Long.parseLong`).
+  - `BaixaResponse` e `TransferenciaResponse`: campo `usuarioId` atualizado para `String`.
+  - Liquibase `patrimonio-8` (`dbms: postgresql`) + `patrimonio-8-h2` (`dbms: h2`): `modifyDataType` de `bigint` para `varchar(36)` em `transferencia_bem.usuario_id` e `baixa_bem.usuario_id`.
+  - Testes `BaixaTests` e `TransferenciaTests`: atualizados para usar `String` UUID; `DepreciacaoEmLoteIT`: `baixarBem(..., 1L)` → `baixarBem(..., "user-uuid-test")`.
+
+#### Bug 2 — Blacklist de logout no Redis ✅
+- **Causa:** `AuthService.logout()` gravava `blacklist:<refreshToken>` mas `validateAccessToken()` consultava `blacklist:<userId>` — chaves diferentes, logout não invalidava o access token.
+- **Correção:** `logout()` extrai o `userId` do `SecurityContextHolder` e grava `blacklist:<userId>` com TTL de 900s (igual ao TTL do access token), alinhando com a chave consultada em `validateAccessToken()`.
+
+#### Bug 3 — Auditoria AOP sem vazamento de senhas ✅
+- **Causa:** `AuditAspect` usava `Arrays.toString(jp.getArgs())` → senhas e tokens em texto claro no MongoDB.
+- **Correção:** Substituído por `redactArgs(jp)` que usa `MethodSignature` para obter os nomes dos parâmetros e mascara com `[REDACTED]` qualquer parâmetro cujo nome (case-insensitive) esteja no conjunto `{password, newpassword, senha, token, refreshtoken, secretbase64, secret}`.
+
+#### Bug 4 — Download real do arquivo da remessa TCE ✅
+- **Causa:** `GET /remessas/{id}/arquivo` retornava `RemessaResponse` (metadados JSON). O `byte[]` gerado nunca era persistido — download impossível.
+- **Correção:**
+  - `RemessaTce` (domínio): campos `conteudoArquivo` (`byte[]`), `nomeArquivo` e `contentType` adicionados. `marcarGerada()` sobrecarregado: versão completa recebe o binário; versão legado (sem binário) mantém compatibilidade com testes existentes. Método `marcarArquivo()` para reconstituição a partir da persistência.
+  - `RemessaTceEntity`: colunas `conteudo_arquivo` (`byte[]`, sem `@Lob` — mapeado como `VARBINARY` no H2 e `bytea` no PostgreSQL), `nome_arquivo` (`varchar(255)`), `content_type` (`varchar(50)`).
+  - `JpaIntegracaoStore`: `toEntity()` e `toDomain()` atualizados para persistir e reconstituir os novos campos.
+  - `IntegracaoTceService.gerarRemessa()`: passa `result.conteudo()`, `result.nomeArquivo()` e `contentType` ao `marcarGerada()`.
+  - `IntegracaoTceController`: separado em dois endpoints — `GET /remessas/{id}` (metadados `RemessaResponse`) e `GET /remessas/{id}/arquivo` (`ResponseEntity<byte[]>` com `Content-Disposition: attachment` e `Content-Type` correto: `application/zip` para `MT_APLIC`, `application/json` para `NACIONAL_MCASP`).
+  - Liquibase `integracao-3`: colunas `conteudo_arquivo` (`bytea`), `nome_arquivo` (`varchar(255)`), `content_type` (`varchar(50)`) adicionadas à tabela `remessa_tce`.
+
+#### Bug 5 — `401` vs `403` + CORS ✅
+- **Causa:** `authenticationEntryPoint` retornava `403` (deveria ser `401`). Sem CORS configurado → Front-End Angular bloqueado. `accessDeniedHandler` usava `sendError(403)` que o Spring Boot redirecionava para `/error`, retornando `401` novamente.
+- **Correção:**
+  - `SecurityConfiguration`: `authenticationEntryPoint` → `401` com corpo `ProblemDetail` JSON escrito diretamente na resposta (sem `sendError`). `accessDeniedHandler` → `403` com corpo `ProblemDetail` JSON escrito diretamente (sem `sendError`, evitando redirecionamento para `/error`).
+  - `ROLE_USER` adicionado ao `UsernamePasswordAuthenticationToken` no JWT filter para que o Spring Security trate o usuário como autenticado e acione o `accessDeniedHandler` (403) em vez do `authenticationEntryPoint` (401) quando `@PreAuthorize` falha.
+  - `CorsConfigurationSource` bean adicionado: origens configuráveis via `CORS_ALLOWED_ORIGINS` (default `http://localhost:4200`), todos os métodos e headers permitidos, `allowCredentials = true`, aplicado em `/api/**`.
+  - `application.yml`: propriedade `cors.allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}` adicionada.
+  - `AuthServiceTests`: `getWithBearer()` atualizado para usar `/api/v1/accounts` (rota existente com `@PreAuthorize`) em vez de `/api/v1/other` (rota inexistente).
+
+#### Auditoria de Variáveis de Ambiente ✅
+- **Lacuna 1 corrigida:** `CORS_ALLOWED_ORIGINS` não estava sendo passada ao serviço `app` no `compose.yaml` → adicionada com `${CORS_ALLOWED_ORIGINS:-http://localhost:4200}`.
+- **Lacuna 2 documentada:** `AUTH_JWT_SECRET_BASE64` é provida pelo Vault em produção Docker; comentário explicativo adicionado no `compose.yaml`.
+- `.env.example` e `.env` reescritos com comentários explicativos para cada variável (grupo, propósito, como gerar).
+
+**Tabela de variáveis — estado final:**
+
+| Variável | `.env` / `.env.example` | `compose.yaml` | `application.yml` |
+|---|---|---|---|
+| `POSTGRES_DB` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `POSTGRES_USER` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `POSTGRES_PASSWORD` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `MONGO_DATABASE` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `MONGO_ROOT_USERNAME` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `MONGO_ROOT_PASSWORD` | ✅ | ✅ (`:?`) | ✅ (fallback) |
+| `AUTH_JWT_SECRET_BASE64` | ✅ | comentário (Vault em prod) | ✅ (`${AUTH_JWT_SECRET_BASE64:}`) |
+| `VAULT_TOKEN` | ✅ | ✅ (`:-dev-token`) | ✅ (`${VAULT_TOKEN:}`) |
+| `CORS_ALLOWED_ORIGINS` | ✅ | ✅ (`:-http://localhost:4200`) | ✅ (fallback) |
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)

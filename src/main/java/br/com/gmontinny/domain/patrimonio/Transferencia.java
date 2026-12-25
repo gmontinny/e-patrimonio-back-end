@@ -16,36 +16,20 @@ public class Transferencia {
     private final CoordenadaGeografica coordenadaOrigem;
     private final CoordenadaGeografica coordenadaDestino;
     private final LocalDate data;
-    private final Long usuarioId;
+    private final String usuarioId;
     private final String motivo;
     private Situacao situacao;
 
-    /** Construtor legado — mantém compatibilidade */
-    public Transferencia(String bemId, Long localOrigemId, Long localDestinoId,
-                         CoordenadaGeografica coordenadaOrigem, CoordenadaGeografica coordenadaDestino,
-                         LocalDate data, Long usuarioId) {
-        this(null, 0, bemId, localOrigemId, localDestinoId,
-                coordenadaOrigem, coordenadaDestino, data, usuarioId, null, Situacao.RECEBIDA);
-    }
-
-    /** Construtor de reconstituição legado */
+    /** Construtor completo */
     public Transferencia(Long id, int version, String bemId, Long localOrigemId, Long localDestinoId,
                          CoordenadaGeografica coordenadaOrigem, CoordenadaGeografica coordenadaDestino,
-                         LocalDate data, Long usuarioId) {
-        this(id, version, bemId, localOrigemId, localDestinoId,
-                coordenadaOrigem, coordenadaDestino, data, usuarioId, null, Situacao.RECEBIDA);
-    }
-
-    /** Construtor completo Fase 8 */
-    public Transferencia(Long id, int version, String bemId, Long localOrigemId, Long localDestinoId,
-                         CoordenadaGeografica coordenadaOrigem, CoordenadaGeografica coordenadaDestino,
-                         LocalDate data, Long usuarioId, String motivo, Situacao situacao) {
+                         LocalDate data, String usuarioId, String motivo, Situacao situacao) {
         if (bemId == null || bemId.isBlank()) throw new IllegalArgumentException("bem obrigatório");
         if (localOrigemId == null || localOrigemId <= 0) throw new IllegalArgumentException("local de origem obrigatório");
         if (localDestinoId == null || localDestinoId <= 0) throw new IllegalArgumentException("local de destino obrigatório");
         if (localOrigemId.equals(localDestinoId)) throw new IllegalArgumentException("origem e destino não podem ser iguais");
         if (data == null) throw new IllegalArgumentException("data obrigatória");
-        if (usuarioId == null || usuarioId <= 0) throw new IllegalArgumentException("usuário obrigatório");
+        if (usuarioId == null || usuarioId.isBlank()) throw new IllegalArgumentException("usuário obrigatório");
         this.id = id;
         this.version = version;
         this.bemId = bemId.trim();
@@ -79,7 +63,7 @@ public class Transferencia {
     public CoordenadaGeografica getCoordenadaOrigem() { return coordenadaOrigem; }
     public CoordenadaGeografica getCoordenadaDestino() { return coordenadaDestino; }
     public LocalDate getData() { return data; }
-    public Long getUsuarioId() { return usuarioId; }
+    public String getUsuarioId() { return usuarioId; }
     public String getMotivo() { return motivo; }
     public Situacao getSituacao() { return situacao; }
 }

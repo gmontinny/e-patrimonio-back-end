@@ -114,3 +114,20 @@ databaseChangeLog:
             columns:
               - column:
                   name: ente_id
+
+  - changeSet:
+      id: integracao-3
+      author: gmontinny
+      changes:
+        - addColumn:
+            tableName: remessa_tce
+            columns:
+              - column:
+                  name: conteudo_arquivo
+                  type: bytea
+              - column:
+                  name: nome_arquivo
+                  type: varchar(255)
+              - column:
+                  name: content_type
+                  type: varchar(50)

@@ -20,7 +20,6 @@ repositories {
 
 ext {
     set('springCloudVersion', "2026.0.1")
-    set('mapstructVersion', "1.6.3")
     set('bucket4jVersion', "8.10.1")
     set('jtsVersion', "1.19.0")
     set('testcontainersVersion', "1.20.4")
@@ -35,29 +34,21 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-hateoas'
     implementation 'org.springframework.boot:spring-boot-starter-liquibase'
     implementation 'org.springframework.boot:spring-boot-starter-security'
-    implementation 'org.springframework.security:spring-security-oauth2-jose'
+    implementation 'com.nimbusds:nimbus-jose-jwt:9.47'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
     implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
-    implementation "org.mapstruct:mapstruct:${mapstructVersion}"
     implementation "com.bucket4j:bucket4j-core:${bucket4jVersion}"
     implementation "com.bucket4j:bucket4j-redis:${bucket4jVersion}"
-    compileOnly 'org.projectlombok:lombok'
-    developmentOnly 'org.springframework.boot:spring-boot-devtools'
-    developmentOnly 'org.springframework.boot:spring-boot-docker-compose'
     runtimeOnly 'org.postgresql:postgresql'
-    annotationProcessor 'org.projectlombok:lombok'
-    annotationProcessor "org.mapstruct:mapstruct-processor:${mapstructVersion}"
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation "org.testcontainers:junit-jupiter:${testcontainersVersion}"
     testImplementation "org.testcontainers:postgresql:${testcontainersVersion}"
     testImplementation "org.testcontainers:mongodb:${testcontainersVersion}"
-    testCompileOnly 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'com.h2database:h2'
-    testAnnotationProcessor 'org.projectlombok:lombok'
 }
 
 dependencyManagement {

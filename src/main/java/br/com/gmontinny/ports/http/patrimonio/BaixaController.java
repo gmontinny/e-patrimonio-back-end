@@ -34,7 +34,7 @@ public class BaixaController {
     ResponseEntity<BaixaResponse> baixar(@PathVariable String bemId,
                                          @Valid @RequestBody(required = false) BaixarRequest req,
                                          Authentication auth) {
-        Long usuarioId = resolveUsuarioId(auth);
+        String usuarioId = resolveUsuarioId(auth);
         Baixa.Modalidade modalidade = (req != null && req.modalidade() != null)
                 ? Baixa.Modalidade.valueOf(req.modalidade()) : null;
         var baixa = service.baixarBem(bemId, usuarioId, modalidade,
@@ -44,9 +44,8 @@ public class BaixaController {
         return ResponseEntity.ok(toResponse(baixa));
     }
 
-    private Long resolveUsuarioId(Authentication auth) {
-        try { return Long.parseLong(auth.getPrincipal().toString()); }
-        catch (NumberFormatException e) { return null; }
+    private String resolveUsuarioId(Authentication auth) {
+        return auth != null ? auth.getPrincipal().toString() : null;
     }
 
     record BaixarRequest(
@@ -71,12 +70,12 @@ public class BaixaController {
         public final String bemId, modalidade, processoAdministrativo, laudoAta;
         public final LocalDate data;
         public final LocalTime hora;
-        public final Long usuarioId;
+        public final String usuarioId;
         public final BigDecimal valorContabilBaixado;
         public final int version;
 
         BaixaResponse(Long id, String bemId, LocalDate data, LocalTime hora,
-                      Long usuarioId, String modalidade, String processoAdministrativo,
+                      String usuarioId, String modalidade, String processoAdministrativo,
                       String laudoAta, BigDecimal valorContabilBaixado, int version) {
             this.id = id; this.bemId = bemId; this.data = data;
             this.hora = hora; this.usuarioId = usuarioId; this.modalidade = modalidade;

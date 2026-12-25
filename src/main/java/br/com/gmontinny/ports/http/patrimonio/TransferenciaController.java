@@ -39,7 +39,7 @@ public class TransferenciaController {
                                                      Authentication auth) {
         CoordenadaGeografica coordDestino = (req.latitudeDestino() != null && req.longitudeDestino() != null)
                 ? new CoordenadaGeografica(req.latitudeDestino(), req.longitudeDestino()) : null;
-        Long usuarioId = resolveUsuarioId(auth);
+        String usuarioId = resolveUsuarioId(auth);
         var t = service.transferirBem(bemId, req.localDestinoId(), coordDestino,
                 req.data() != null ? req.data() : LocalDate.now(), usuarioId);
         return ResponseEntity.ok(toResponse(t));
@@ -61,9 +61,8 @@ public class TransferenciaController {
         return ResponseEntity.ok(toResponse(service.recusarTransferencia(transferenciaId, version)));
     }
 
-    private Long resolveUsuarioId(Authentication auth) {
-        try { return Long.parseLong(auth.getPrincipal().toString()); }
-        catch (NumberFormatException e) { return null; }
+    private String resolveUsuarioId(Authentication auth) {
+        return auth != null ? auth.getPrincipal().toString() : null;
     }
 
     private TransferenciaResponse toResponse(Transferencia t) {
@@ -92,12 +91,12 @@ public class TransferenciaController {
         public final Long localOrigemId, localDestinoId;
         public final Double latOrigem, lonOrigem, latDestino, lonDestino;
         public final LocalDate data;
-        public final Long usuarioId;
+        public final String usuarioId;
         public final int version;
 
         TransferenciaResponse(Long id, String bemId, Long localOrigemId, Long localDestinoId,
                                Double latOrigem, Double lonOrigem, Double latDestino, Double lonDestino,
-                               LocalDate data, Long usuarioId, String situacao, String motivo, int version) {
+                               LocalDate data, String usuarioId, String situacao, String motivo, int version) {
             this.id = id; this.bemId = bemId;
             this.localOrigemId = localOrigemId; this.localDestinoId = localDestinoId;
             this.latOrigem = latOrigem; this.lonOrigem = lonOrigem;

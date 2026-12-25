@@ -25,6 +25,9 @@ public class RemessaTce {
     private String hashSha256;
     private String protocolo;
     private Long remessaOrigemId;         // preenchido em RETIFICADORA
+    private byte[] conteudoArquivo;
+    private String nomeArquivo;
+    private String contentType;
 
     /** Construtor de criação — status inicial PRE_VALIDADA */
     public RemessaTce(Long enteId, Long unidadeGestoraId, String tceCodigo,
@@ -59,13 +62,29 @@ public class RemessaTce {
         this.remessaOrigemId = remessaOrigemId;
     }
 
-    public void marcarGerada(String hashSha256) {
+    public void marcarGerada(String hashSha256, byte[] conteudoArquivo,
+                              String nomeArquivo, String contentType) {
         if (this.status != Status.PRE_VALIDADA)
             throw new IllegalStateException("remessa deve estar PRE_VALIDADA para ser gerada");
         if (hashSha256 == null || hashSha256.isBlank())
             throw new IllegalArgumentException("hash obrigatório");
         this.hashSha256 = hashSha256.trim();
+        this.conteudoArquivo = conteudoArquivo;
+        this.nomeArquivo = nomeArquivo;
+        this.contentType = contentType;
         this.status = Status.GERADA_VALIDADA;
+    }
+
+    /** Sobrecarga legado — mantém compatibilidade com testes existentes */
+    public void marcarGerada(String hashSha256) {
+        marcarGerada(hashSha256, null, null, null);
+    }
+
+    /** Reconstituição de arquivo — usado apenas pela camada de persistência */
+    public void marcarArquivo(byte[] conteudo, String nome, String tipo) {
+        this.conteudoArquivo = conteudo;
+        this.nomeArquivo = nome;
+        this.contentType = tipo;
     }
 
     public void marcarEnviada() {
@@ -102,4 +121,7 @@ public class RemessaTce {
     public String getHashSha256() { return hashSha256; }
     public String getProtocolo() { return protocolo; }
     public Long getRemessaOrigemId() { return remessaOrigemId; }
+    public byte[] getConteudoArquivo() { return conteudoArquivo; }
+    public String getNomeArquivo() { return nomeArquivo; }
+    public String getContentType() { return contentType; }
 }

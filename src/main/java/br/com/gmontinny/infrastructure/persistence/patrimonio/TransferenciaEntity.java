@@ -35,8 +35,8 @@ class TransferenciaEntity {
     @Column(nullable = false)
     LocalDate data;
 
-    @Column(name = "usuario_id", nullable = false)
-    Long usuarioId;
+    @Column(name = "usuario_id", nullable = false, length = 36)
+    String usuarioId;
 
     @Column(length = 255)
     String motivo;

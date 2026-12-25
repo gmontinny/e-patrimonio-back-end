@@ -12,26 +12,28 @@ import static org.junit.jupiter.api.Assertions.*;
 class BaixaTests {
 
     private Baixa baixaValida() {
-        return new Baixa("PAT-001", LocalDate.now(), LocalTime.now(), 10L);
+        return new Baixa(null, 0, "PAT-001", LocalDate.now(), LocalTime.now(),
+                "user-uuid-001", null, null, null, null);
     }
 
     @Test
     void validaConstraintsDeCriacao() {
         assertThrows(IllegalArgumentException.class, () ->
-                new Baixa("", LocalDate.now(), LocalTime.now(), 10L));
+                new Baixa(null, 0, "", LocalDate.now(), LocalTime.now(), "uid", null, null, null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new Baixa("PAT-001", null, LocalTime.now(), 10L));
+                new Baixa(null, 0, "PAT-001", null, LocalTime.now(), "uid", null, null, null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new Baixa("PAT-001", LocalDate.now(), null, 10L));
+                new Baixa(null, 0, "PAT-001", LocalDate.now(), null, "uid", null, null, null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new Baixa("PAT-001", LocalDate.now(), LocalTime.now(), null));
+                new Baixa(null, 0, "PAT-001", LocalDate.now(), LocalTime.now(), null, null, null, null, null));
         assertThrows(IllegalArgumentException.class, () ->
-                new Baixa("PAT-001", LocalDate.now(), LocalTime.now(), 0L));
+                new Baixa(null, 0, "PAT-001", LocalDate.now(), LocalTime.now(), "", null, null, null, null));
     }
 
     @Test
     void trimBemId() {
-        var b = new Baixa(" PAT-001 ", LocalDate.now(), LocalTime.now(), 10L);
+        var b = new Baixa(null, 0, " PAT-001 ", LocalDate.now(), LocalTime.now(),
+                "user-uuid-001", null, null, null, null);
         assertEquals("PAT-001", b.getBemId());
     }
 
@@ -39,11 +41,11 @@ class BaixaTests {
     void dadosPreservados() {
         var data = LocalDate.of(2025, 6, 1);
         var hora = LocalTime.of(14, 30);
-        var b = new Baixa("PAT-001", data, hora, 42L);
+        var b = new Baixa(null, 0, "PAT-001", data, hora, "user-uuid-042", null, null, null, null);
         assertEquals("PAT-001", b.getBemId());
         assertEquals(data, b.getData());
         assertEquals(hora, b.getHora());
-        assertEquals(42L, b.getUsuarioId());
+        assertEquals("user-uuid-042", b.getUsuarioId());
     }
 
     @Test

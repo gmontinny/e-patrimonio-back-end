@@ -58,7 +58,7 @@ public class PatrimonioService {
     @Auditable(operacao = "TRANSFERIR", recurso = "bem_patrimonial")
     public Transferencia transferirBem(String bemId, Long localDestinoId,
                                        CoordenadaGeografica coordenadaDestino,
-                                       LocalDate data, Long usuarioId) {
+                                       LocalDate data, String usuarioId) {
         var bem = store.findBem(bemId).orElseThrow(BemNaoEncontrado::new);
         Long localOrigemId = bem.getLocalId();
         CoordenadaGeografica coordenadaOrigem = bem.getCoordenada();
@@ -94,7 +94,7 @@ public class PatrimonioService {
     }
 
     @Auditable(operacao = "BAIXAR", recurso = "bem_patrimonial")
-    public Baixa baixarBem(String bemId, Long usuarioId,
+    public Baixa baixarBem(String bemId, String usuarioId,
                            Baixa.Modalidade modalidade, String processo,
                            String laudoAta, BigDecimal valorContabil) {
         if (store.existsBaixaByBem(bemId)) throw new BemJaCadastrado("bem já possui baixa registrada");
@@ -108,7 +108,7 @@ public class PatrimonioService {
     }
 
     /** Sobrecarga legado — mantém compatibilidade com testes existentes */
-    public Baixa baixarBem(String bemId, Long usuarioId) {
+    public Baixa baixarBem(String bemId, String usuarioId) {
         return baixarBem(bemId, usuarioId, null, null, null, null);
     }
 

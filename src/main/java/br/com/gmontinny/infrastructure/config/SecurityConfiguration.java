@@ -5,11 +5,12 @@ import br.com.gmontinny.infrastructure.config.RedisConfig.RateLimitFilter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -20,6 +21,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -30,12 +34,15 @@ import java.util.List;
 @org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 public class SecurityConfiguration {
 
+    @Value("${cors.allowed-origins:http://localhost:4200}")
+    private String corsAllowedOrigins;
+
     @Lazy
-    @Autowired(required = false)
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
     private AuthService authService;
 
     @Lazy
-    @Autowired
+    @org.springframework.beans.factory.annotation.Autowired
     private RedisConfig.RateLimitFilter rateLimitFilter;
 
     public SecurityConfiguration() {}
@@ -44,6 +51,7 @@ public class SecurityConfiguration {
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
             .csrf(c -> c.disable())
+            .cors(c -> c.configurationSource(corsConfigurationSource()))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(
@@ -59,8 +67,20 @@ public class SecurityConfiguration {
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtFilter(), UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(e -> e
-                .authenticationEntryPoint((req, res, ex) -> res.sendError(HttpStatus.FORBIDDEN.value()))
-                .accessDeniedHandler((req, res, ex) -> res.sendError(HttpStatus.FORBIDDEN.value()))
+                .authenticationEntryPoint((req, res, ex) -> {
+                    res.setStatus(HttpStatus.UNAUTHORIZED.value());
+                    res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    res.getWriter().write(
+                        "{\"status\":401,\"type\":\"https://gmontinny.com/erros/credenciais-invalidas\"," +
+                        "\"title\":\"Unauthorized\",\"detail\":\"Autenticação necessária\"}");
+                })
+                .accessDeniedHandler((req, res, ex) -> {
+                    res.setStatus(HttpStatus.FORBIDDEN.value());
+                    res.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    res.getWriter().write(
+                        "{\"status\":403,\"type\":\"https://gmontinny.com/erros/acesso-negado\"," +
+                        "\"title\":\"Forbidden\",\"detail\":\"Acesso negado\"}");
+                })
             );
         return http.build();
     }
@@ -79,7 +99,8 @@ public class SecurityConfiguration {
                     try {
                         var userId = authService.validateAccessToken(header.substring(7));
                         var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
-                                userId, null, List.of());
+                                userId, null,
+                                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_USER")));
                         SecurityContextHolder.getContext().setAuthentication(auth);
                     } catch (AuthService.InvalidCredentials e) {
                         SecurityContextHolder.clearContext();
@@ -90,6 +111,20 @@ public class SecurityConfiguration {
                 chain.doFilter(req, res);
             }
         };
+    }
+
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        var config = new CorsConfiguration();
+        for (String origin : corsAllowedOrigins.split(",")) {
+            config.addAllowedOrigin(origin.trim());
+        }
+        config.addAllowedMethod("*");
+        config.addAllowedHeader("*");
+        config.setAllowCredentials(true);
+        var source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
     }
 
     @Bean

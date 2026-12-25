@@ -91,15 +91,22 @@ public class JpaIntegracaoStore implements IntegracaoStore {
         e.hashSha256 = r.getHashSha256();
         e.protocolo = r.getProtocolo();
         e.remessaOrigemId = r.getRemessaOrigemId();
+        e.conteudoArquivo = r.getConteudoArquivo();
+        e.nomeArquivo = r.getNomeArquivo();
+        e.contentType = r.getContentType();
         return e;
     }
 
     private RemessaTce toDomain(RemessaTceEntity e) {
-        return new RemessaTce(e.id, (int) e.version, e.enteId, e.unidadeGestoraId,
+        var r = new RemessaTce(e.id, (int) e.version, e.enteId, e.unidadeGestoraId,
                 e.tceCodigo, e.layoutVersao, e.competencia,
                 RemessaTce.TipoCarga.valueOf(e.tipoCarga),
                 RemessaTce.Status.valueOf(e.status),
                 e.geradoEm, e.hashSha256, e.protocolo, e.remessaOrigemId);
+        if (e.conteudoArquivo != null) {
+            r.marcarArquivo(e.conteudoArquivo, e.nomeArquivo, e.contentType);
+        }
+        return r;
     }
 
     private MapeamentoDominioTce toDomain(MapeamentoDominioTceEntity e) {

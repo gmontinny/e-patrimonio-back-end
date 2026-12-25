@@ -21,8 +21,8 @@ class BaixaEntity {
     @Column(nullable = false)
     LocalTime hora;
 
-    @Column(name = "usuario_id", nullable = false)
-    Long usuarioId;
+    @Column(name = "usuario_id", nullable = false, length = 36)
+    String usuarioId;
 
     @Column(length = 30)
     String modalidade;

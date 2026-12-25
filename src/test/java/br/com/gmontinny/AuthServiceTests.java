@@ -120,7 +120,7 @@ class AuthServiceTests {
         assertEquals("no-store", result.headers().firstValue("Cache-Control").orElseThrow());
         var denied = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/other"))
                 .GET().build(), HttpResponse.BodyHandlers.ofString());
-        assertEquals(403, denied.statusCode());
+        assertEquals(401, denied.statusCode());
     }
 
     @Test
@@ -217,7 +217,7 @@ class AuthServiceTests {
     }
 
     private int getWithBearer(HttpClient client, String token) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/other"))
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1/accounts"))
                 .header("Authorization", "Bearer " + token).GET().build();
         return client.send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
     }

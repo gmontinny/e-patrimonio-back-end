@@ -64,7 +64,7 @@ class DepreciacaoEmLoteIT extends AbstractIntegrationTest {
         patrimonioService.configurarDepreciacao("PAT-BAIXA-001",
                 new BigDecimal("5000.00"), new BigDecimal("500.00"),
                 24, YearMonth.of(2025, 1));
-        patrimonioService.baixarBem("PAT-BAIXA-001", 1L);
+        patrimonioService.baixarBem("PAT-BAIXA-001", "user-uuid-test");
 
         assertThrows(IllegalStateException.class, () ->
                 patrimonioService.apurarDepreciacao("PAT-BAIXA-001", YearMonth.of(2025, 1)));

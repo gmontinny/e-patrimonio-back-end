@@ -556,3 +556,31 @@ databaseChangeLog:
             tableName: inventario_item
             columnNames: inventario_id, bem_id
             constraintName: uq_item_inventario_bem
+
+  - changeSet:
+      id: patrimonio-8
+      author: gmontinny
+      dbms: postgresql
+      changes:
+        - modifyDataType:
+            tableName: transferencia_bem
+            columnName: usuario_id
+            newDataType: varchar(36)
+        - modifyDataType:
+            tableName: baixa_bem
+            columnName: usuario_id
+            newDataType: varchar(36)
+
+  - changeSet:
+      id: patrimonio-8-h2
+      author: gmontinny
+      dbms: h2
+      changes:
+        - modifyDataType:
+            tableName: transferencia_bem
+            columnName: usuario_id
+            newDataType: varchar(36)
+        - modifyDataType:
+            tableName: baixa_bem
+            columnName: usuario_id
+            newDataType: varchar(36)

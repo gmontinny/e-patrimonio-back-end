@@ -9,6 +9,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.RepresentationModel;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -62,10 +65,27 @@ public class IntegracaoTceController {
         return ResponseEntity.created(uri).body(toRemessaResponse(remessa));
     }
 
-    @GetMapping("/remessas/{id}/arquivo")
+    @GetMapping("/remessas/{id}")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
     ResponseEntity<RemessaResponse> buscarRemessa(@PathVariable Long id) {
         return ResponseEntity.ok(toRemessaResponse(service.findRemessa(id)));
+    }
+
+    @GetMapping("/remessas/{id}/arquivo")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    ResponseEntity<byte[]> downloadArquivo(@PathVariable Long id) {
+        var remessa = service.findRemessa(id);
+        byte[] conteudo = remessa.getConteudoArquivo();
+        if (conteudo == null || conteudo.length == 0) {
+            return ResponseEntity.noContent().build();
+        }
+        String nomeArquivo = remessa.getNomeArquivo() != null ? remessa.getNomeArquivo() : "remessa_" + id;
+        String contentType = remessa.getContentType() != null ? remessa.getContentType() : "application/octet-stream";
+        var headers = new HttpHeaders();
+        headers.setContentType(MediaType.parseMediaType(contentType));
+        headers.setContentDisposition(
+                ContentDisposition.attachment().filename(nomeArquivo).build());
+        return ResponseEntity.ok().headers(headers).body(conteudo);
     }
 
     @PatchMapping("/remessas/{id}/protocolo")

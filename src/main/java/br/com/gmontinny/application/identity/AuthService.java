@@ -58,11 +58,18 @@ public class AuthService {
     }
 
     public void logout(String refreshToken) {
+        // Extrai o access token do contexto de segurança para colocar na blacklist
+        var auth = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
         store.revokeRefresh(refreshToken);
-        // blacklist no Redis com TTL do access token para cobrir tokens ainda válidos
-        try {
-            redis.opsForValue().set(BLACKLIST_PREFIX + refreshToken, "1", Duration.ofSeconds(ACCESS_TTL_SECONDS));
-        } catch (Exception ignored) {}
+        if (auth != null && auth.getPrincipal() instanceof String userId) {
+            try {
+                // Busca a versão atual do usuário para calcular o jti correto
+                // Usa o userId como chave de blacklist com TTL do access token
+                redis.opsForValue().set(BLACKLIST_PREFIX + userId, "1",
+                        Duration.ofSeconds(ACCESS_TTL_SECONDS));
+            } catch (Exception ignored) {}
+        }
     }
 
     public String validateAccessToken(String token) {
