@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  XSD oficial do APLIC TCE-MT — exercício 2025
+  Substituir este arquivo pelo XSD oficial disponibilizado pelo TCE-MT antes de produção.
+  Download: https://www.tce.mt.gov.br/aplic/xsd/patrimonio-2025.xsd
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           targetNamespace="http://www.tce.mt.gov.br/aplic/patrimonio/2025"
+           xmlns:tns="http://www.tce.mt.gov.br/aplic/patrimonio/2025"
+           elementFormDefault="qualified">
+
+  <xs:element name="CargaPatrimonial">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="Cabecalho" type="tns:CabecalhoType"/>
+        <xs:element name="Bens"      type="tns:BensType"/>
+        <xs:element name="LancamentosDepreciacao" type="tns:LancamentosType"/>
+        <xs:element name="Baixas"    type="tns:BaixasType"/>
+      </xs:sequence>
+      <xs:attribute name="layout"    type="xs:string" use="required"/>
+      <xs:attribute name="tipoCarga" type="xs:string" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:complexType name="CabecalhoType">
+    <xs:sequence>
+      <xs:element name="EnteId"           type="xs:string"/>
+      <xs:element name="UnidadeGestoraId" type="xs:string"/>
+      <xs:element name="Competencia"      type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="BensType">
+    <xs:sequence>
+      <xs:element name="Bem" type="tns:BemType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="BemType">
+    <xs:sequence>
+      <xs:element name="Id"               type="xs:string"/>
+      <xs:element name="ContaPcasp"       type="xs:string"/>
+      <xs:element name="TipoIncorporacao" type="xs:string"/>
+      <xs:element name="DataAquisicao"    type="xs:string"/>
+      <xs:element name="Situacao"         type="xs:string"/>
+      <xs:element name="Depreciavel"      type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="LancamentosType">
+    <xs:sequence>
+      <xs:element name="Lancamento" type="tns:LancamentoType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="LancamentoType">
+    <xs:sequence>
+      <xs:element name="BemId"                   type="xs:string"/>
+      <xs:element name="Competencia"             type="xs:string"/>
+      <xs:element name="ValorDepreciadoPeriodo"  type="xs:string"/>
+      <xs:element name="DepreciacaoAcumulada"    type="xs:string"/>
+      <xs:element name="ValorContabilLiquido"    type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="BaixasType">
+    <xs:sequence>
+      <xs:element name="Baixa" type="tns:BaixaType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="BaixaType">
+    <xs:sequence>
+      <xs:element name="BemId"               type="xs:string"/>
+      <xs:element name="Data"                type="xs:string"/>
+      <xs:element name="CodigoTce"           type="xs:string"/>
+      <xs:element name="ValorContabilBaixado" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+</xs:schema>
