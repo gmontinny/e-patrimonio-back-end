@@ -38,6 +38,10 @@ public interface PatrimonioStore {
     void saveLancamento(LancamentoDepreciacao l);
     boolean existsLancamento(String bemId, String competencia);
     List<LancamentoDepreciacao> findLancamentosByBem(String bemId);
+    List<LancamentoDepreciacao> findLancamentosByUgCompetencia(Long ugId, String competencia);
+
+    List<BemPatrimonial> findBensByUg(Long ugId);
+    List<Baixa> findBaixasByUg(Long ugId);
 
     // Fase 8
     Ente saveEnte(Ente ente);

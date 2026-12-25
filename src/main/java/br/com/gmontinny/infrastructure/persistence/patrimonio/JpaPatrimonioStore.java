@@ -203,6 +203,44 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 .toList();
     }
 
+    @Override
+    public List<LancamentoDepreciacao> findLancamentosByUgCompetencia(Long ugId, String competencia) {
+        return em.createQuery(
+                "select l from LancamentoDepreciacaoEntity l" +
+                " join BemPatrimonialEntity b on b.id = l.bemId" +
+                " where b.unidadeGestoraId = :ugId and l.competencia = :comp order by l.bemId asc",
+                LancamentoDepreciacaoEntity.class)
+                .setParameter("ugId", ugId).setParameter("comp", competencia)
+                .getResultList().stream()
+                .map(e -> LancamentoDepreciacao.reconstituir(e.id, (int) e.version, e.bemId,
+                        YearMonth.parse(e.competencia), e.valorDepreciadoPeriodo,
+                        e.depreciacaoAcumulada, e.valorContabilLiquido))
+                .toList();
+    }
+
+    @Override
+    public List<BemPatrimonial> findBensByUg(Long ugId) {
+        return em.createQuery(
+                "select b from BemPatrimonialEntity b where b.unidadeGestoraId = :ugId",
+                BemPatrimonialEntity.class)
+                .setParameter("ugId", ugId).getResultList().stream()
+                .map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<Baixa> findBaixasByUg(Long ugId) {
+        return em.createQuery(
+                "select bx from BaixaEntity bx" +
+                " join BemPatrimonialEntity b on b.id = bx.bemId" +
+                " where b.unidadeGestoraId = :ugId",
+                BaixaEntity.class)
+                .setParameter("ugId", ugId).getResultList().stream()
+                .map(e -> new Baixa(e.id, (int) e.version, e.bemId, e.data, e.hora, e.usuarioId,
+                        e.modalidade != null ? Baixa.Modalidade.valueOf(e.modalidade) : null,
+                        e.processoAdministrativo, e.laudoAta, e.valorContabilBaixado))
+                .toList();
+    }
+
     // --- Ente ---
 
     @Override
