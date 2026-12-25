@@ -448,7 +448,32 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   - `it/DepreciacaoEmLoteIT.java`: 4 testes `@Transactional` — idempotência por competência (segunda apuração lança `BemJaCadastrado`), fechamento exato na última parcela (`999.00` acumulado, `1.00` líquido), bem baixado não pode ser depreciado, simulação retorna 60 parcelas com acumulada final `10000.00` e líquido `2000.00`.
   - `it/IntegracaoTceIT.java`: 6 testes `@Transactional` — layouts lista `NACIONAL_MCASP` e `MT_APLIC`, pré-validação sem UG retorna ERRO, UG sem bens retorna AVISO (sem ERRO), geração de remessa com UG sem bens persiste com status `GERADA_VALIDADA` e hash SHA-256 não vazio, ciclo completo geração → protocolo resulta em status `ACEITA`, remessa inexistente lança `RemessaNaoEncontrada`, adaptador inexistente lança `IllegalArgumentException`.
 
-### Fase 11 — Saneamento Técnico de Auditoria Pré-Front-End ✅
+### Fase 12 — Correções de Runtime Docker e Seed de Administrador ✅
+**Objetivo:** Corrigir falhas que impediam a aplicação de subir no container e garantir acesso inicial ao sistema.
+
+#### Correção 1 — `SPRING_CLOUD_VAULT_TOKEN` ✅
+- **Causa:** `compose.yaml` passava `VAULT_TOKEN` ao container, mas o Spring Boot só faz bind automático de variáveis de ambiente para propriedades quando o nome segue o padrão `SPRING_*`. `spring.cloud.vault.token` precisa de `SPRING_CLOUD_VAULT_TOKEN`. O Vault não conseguia autenticar → aplicação não subia.
+- **Correção:** `compose.yaml` atualizado para `SPRING_CLOUD_VAULT_TOKEN: ${VAULT_TOKEN:?Informe VAULT_TOKEN}`. `application.yml` atualizado para `token: ${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}` (aceita ambas as formas — container e `bootRun` local). Healthcheck adicionado ao serviço `vault` (`vault status`) e `depends_on` do `app` atualizado para `condition: service_healthy`.
+
+#### Correção 2 — `spring.data.mongodb.uri` (chave duplicada no YAML) ✅
+- **Causa:** A propriedade estava em `spring.mongodb.uri` (inválida no Spring Data MongoDB). Ao corrigir para `spring.data.mongodb.uri`, criou-se uma chave `data:` duplicada no YAML (já existia `data.redis`), causando `found duplicate key data` no SnakeYAML → aplicação não subia.
+- **Correção:** `application.yml` unificado em um único bloco `spring.data` com `mongodb` e `redis` como filhos. Testes `GmontinnyApplicationTests`, `AuthServiceTests` e `AbstractIntegrationTest` atualizados de `spring.mongodb.uri` para `spring.data.mongodb.uri`.
+
+#### Correção 3 — Controllers package-private invisíveis no Swagger ✅
+- **Causa:** Todos os 9 controllers do catálogo (`Fornecedor`, `Grupo`, `Local`, `Marca`, `Material`, `Modelo`, `Secretaria`, `Setor`, `Subgrupo`) e `AccountController`, `AuthController`, `GlobalExceptionHandler` eram package-private (`class` sem `public`). O Spring registra beans package-private via `@RestController`, mas o SpringDoc não consegue introspectar classes não-públicas → Swagger aparecia vazio.
+- **Correção:** `public` adicionado a todos os 12 arquivos afetados.
+
+#### Correção 4 — `AUTH_JWT_SECRET_BASE64` ausente no `compose.yaml` ✅
+- **Causa:** A variável não era passada ao container `app`. Sem Vault provisionado (modo dev), a propriedade chegava em branco e qualquer operação JWT falhava silenciosamente em runtime.
+- **Correção:** `AUTH_JWT_SECRET_BASE64: ${AUTH_JWT_SECRET_BASE64:?Informe AUTH_JWT_SECRET_BASE64}` adicionado ao `compose.yaml`.
+
+#### Seed de Administrador (Liquibase) ✅
+- **Problema:** O banco subia vazio — sem usuário cadastrado, impossível fazer login.
+- **Solução:** Dois changesets versionados adicionados ao `db.changelog-master.yaml` com `context: "!test"` (não executam nos testes automatizados):
+  - `auth-seed-1`: cria role `ADMIN` e usuário administrador (`CPF: 00000000000`, `senha: password`, `ID: 00000000-0000-0000-0000-000000000001`).
+  - `auth-seed-2`: cria os 7 recursos do sistema (`accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`) e concede permissão total ao admin em todos eles.
+
+
 **Objetivo:** Corrigir os 5 bugs críticos de runtime/segurança identificados na auditoria do código-fonte antes da integração definitiva com o Front-End Angular.
 - **Checkpoint:** BUILD SUCCESSFUL — **69 testes, 0 falhas**.
 

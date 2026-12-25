@@ -108,6 +108,24 @@ O LiquiBase aplicará todas as migrations automaticamente na primeira execução
 
 ---
 
+## Primeiro Acesso — Usuário Administrador
+
+O banco sobe com um usuário administrador pré-cadastrado via Liquibase (changesets `auth-seed-1` e `auth-seed-2`, contexto `!test`).
+
+| Campo | Valor |
+|---|---|
+| CPF | `00000000000` |
+| Senha | `password` |
+| Email | `admin@epatrimonio.local` |
+| ID | `00000000-0000-0000-0000-000000000001` |
+
+O admin possui permissão total (`inserir + consultar + alterar + excluir`) em todos os 7 recursos: `accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`.
+
+> **Troque a senha imediatamente após o primeiro login:**
+> `PUT /api/v1/accounts/00000000-0000-0000-0000-000000000001/password`
+
+---
+
 ## Banco de dados
 
 O schema é gerenciado inteiramente pelo **LiquiBase**. Não execute DDL manual.
@@ -116,6 +134,8 @@ O schema é gerenciado inteiramente pelo **LiquiBase**. Não execute DDL manual.
 src/main/resources/db/changelog/
 ├── db.changelog-master.yaml   # Identidade: auth_user, auth_refresh_token,
 │                              #   auth_role, auth_recurso, auth_permissao
+│                              #   auth-seed-1: role ADMIN + usuário admin inicial
+│                              #   auth-seed-2: recursos do sistema + permissões totais
 ├── catalogo.yaml              # Catálogo: material, modelo, local, subgrupo, marca, setor,
 │                              #   grupo, secretaria, fornecedor (+ PostGIS)
 ├── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
@@ -370,6 +390,7 @@ docker compose up -d --build app
 | 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD), IntegracaoTceController | ✅ |
 | 10 | Homologação nacional com Testcontainers (PostGIS + MongoDB) — 69 testes, 0 falhas | ✅ |
 | 11 | Saneamento técnico: usuarioId UUID, blacklist logout, auditoria sem senhas, download TCE, 401/403/CORS | ✅ |
+| 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos, seed admin | ✅ |
 
 ---
 

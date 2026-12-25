@@ -272,6 +272,188 @@ databaseChangeLog:
                   constraints:
                     nullable: false
 
+  # ==========================================================================
+  # SEED v1 — Role ADMIN + usuário administrador inicial
+  # Senha padrão: password  (BCrypt strength 10)
+  # Troque via: PUT /api/v1/accounts/00000000-0000-0000-0000-000000000001/password
+  # ==========================================================================
+  - changeSet:
+      id: auth-seed-1
+      author: gmontinny
+      context: "!test"
+      changes:
+        - insert:
+            tableName: auth_role
+            columns:
+              - column:
+                  name: nome
+                  value: ADMIN
+              - column:
+                  name: descricao
+                  value: Administrador do sistema — acesso total
+              - column:
+                  name: version
+                  valueNumeric: 0
+        - insert:
+            tableName: auth_user
+            columns:
+              - column:
+                  name: id
+                  value: 00000000-0000-0000-0000-000000000001
+              - column:
+                  name: cpf
+                  value: 00000000000
+              - column:
+                  name: nome
+                  value: Administrador
+              - column:
+                  name: email
+                  value: admin@epatrimonio.local
+              - column:
+                  name: data_cadastro
+                  valueDate: now()
+              - column:
+                  name: password_hash
+                  value: $2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi
+              - column:
+                  name: active
+                  valueBoolean: true
+              - column:
+                  name: role_id
+                  valueComputed: (SELECT id FROM auth_role WHERE nome = 'ADMIN')
+              - column:
+                  name: version
+                  valueNumeric: 0
+
+  # ==========================================================================
+  # SEED v2 — Recursos do sistema + permissões totais para o admin
+  # ==========================================================================
+  - changeSet:
+      id: auth-seed-2
+      author: gmontinny
+      context: "!test"
+      changes:
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: accounts}
+              - column: {name: descricao, value: Gerenciamento de contas de usuário}
+              - column: {name: ordem, valueNumeric: 1}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: roles}
+              - column: {name: descricao, value: Gerenciamento de perfis de acesso}
+              - column: {name: ordem, valueNumeric: 2}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: recursos}
+              - column: {name: descricao, value: Gerenciamento de recursos do sistema}
+              - column: {name: ordem, valueNumeric: 3}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: permissoes}
+              - column: {name: descricao, value: Gerenciamento de permissões de usuários}
+              - column: {name: ordem, valueNumeric: 4}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: catalogo}
+              - column: {name: descricao, value: Catálogo de materiais e modelos}
+              - column: {name: ordem, valueNumeric: 5}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: patrimonio}
+              - column: {name: descricao, value: Controle de bens patrimoniais}
+              - column: {name: ordem, valueNumeric: 6}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: integracao_tce}
+              - column: {name: descricao, value: Integração com TCE — remessas e prestação de contas}
+              - column: {name: ordem, valueNumeric: 7}
+              - column: {name: version, valueNumeric: 0}
+        # Permissões totais do admin para cada recurso
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'accounts')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'roles')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'recursos')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'permissoes')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'catalogo')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'patrimonio')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'integracao_tce')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+
   - include:
       file: classpath:db/changelog/catalogo.yaml
 
