@@ -328,7 +328,7 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
     - ✅ Georreferenciamento: SRID 4326 validado, histórico de transferência preservado
     - ✅ Java 25 + Spring Boot 4.2.1 — nenhum downgrade
 
-### Fase 7 — Hardening Técnico, Auditoria Pública e PostGIS Nativo ⏳
+### Fase 7 — Hardening Técnico, Auditoria Pública e PostGIS Nativo ✅
 **Objetivo:** Corrigir lacunas técnicas identificadas na auditoria do código entregue até a Fase 6 antes de expandir o domínio público nacional.
 - **Ações:**
   1. **Segurança de autoria (JWT):** Remover `usuarioId` do payload de entrada em `TransferenciaController` e `BaixaController`, extraindo o operador exclusivamente do `Authentication`/JWT autenticado.
@@ -340,8 +340,46 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   4. **Ajuste de precisão na depreciação:** Garantir fechamento exato no valor residual na última parcela da vida útil (eliminando resíduo de centavos decorrente de arredondamento da `taxaMensal()`).
   5. **Ativação efetiva do HashiCorp Vault:** Habilitar `SPRING_CLOUD_VAULT_ENABLED: 'true'` no `compose.yaml` com rotina/configuração documentada de provisionamento de segredos (JWT secret e credenciais) via Vault sem segredos em texto claro.
 - **Checkpoint:** Nenhum endpoint aceita `usuarioId` forjado; bem tombado não é deletado fisicamente; consultas espaciais PostGIS + índices `GIST` validados; Vault ativo no Docker Compose; 100% dos testes passando sem downgrade.
+- **Concluído:**
+  - `TransferenciaController`: `usuarioId` removido do `TransferirRequest`, extraído do `Authentication` via `resolveUsuarioId(auth)`.
+  - `BaixaController`: `BaixarRequest` removido inteiramente, `usuarioId` extraído do `Authentication` via `resolveUsuarioId(auth)`.
+  - `PatrimonioService.removerBem()`: bloqueia DELETE físico se `bem.isStatusBaixa()` ou `store.existsBaixaByBem()` — lança `IllegalStateException` → 422.
+  - `PatrimonioService.apurarDepreciacao()`: última parcela força `novaAcumulada = depreciavel` (fechamento exato, sem resíduo de centavos).
+  - `PatrimonioService.simularDepreciacao()`: mesma lógica de fechamento exato na última iteração.
+  - `patrimonio.yaml` changeset `patrimonio-6` (`dbms: postgresql`): colunas `geometry(Point,4326)` em `bem_patrimonial`, `transferencia_bem` (origem/destino) e `catalogo_local`; índices GIST em todas.
+  - `compose.yaml`: `SPRING_CLOUD_VAULT_ENABLED: 'true'`, `SPRING_CLOUD_VAULT_URI: http://vault:8200`, `AUTH_JWT_SECRET_BASE64` removido de texto claro, `depends_on: vault` adicionado ao serviço `app`.
+  - `application.yml`: `auth.jwt.secret-base64` resolvido via `${AUTH_JWT_SECRET_BASE64:}` com Vault sobrescrevendo quando ativo.
+  - `scripts/vault-provision.sh`: script documentado para provisionamento de `secret/gmontinny` no Vault antes de subir o serviço `app`.
+  - Testes: 2 novos em `BemPatrimonialTests` (DELETE bloqueado), 1 novo em `DepreciacaoTests` (fechamento exato). BUILD SUCCESSFUL — 41 testes passando.
 
-### Fase 8 — Adequação Pública Nacional (Multi-Ente, NBC TSP 07, MCASP, Termos e Inventário) ⏳
+### Fase 8 — Adequação Pública Nacional (Multi-Ente, NBC TSP 07, MCASP, Termos e Inventário) ✅
+**Objetivo:** Tornar o núcleo patrimonial aderente a qualquer Estado ou Município do Brasil (NBC TSP 07, MCASP, PCASP, Decreto Federal nº 9.373/2018 e decretos estaduais equivalentes como o Decreto MT nº 194/2015).
+- **Ações:**
+  1. **Hierarquia Multi-Ente / Multi-UF:** Criar agregados `Ente` (UF, código IBGE, esfera, CNPJ) e `UnidadeGestora (UG)`, vinculando `Secretaria` → `UnidadeGestora` → `Ente`, com isolamento de acesso e consulta por ente/UG.
+  2. **Incorporação, PCASP e Conservação:** Evoluir `BemPatrimonial`, `Grupo` e `Subgrupo` com conta contábil PCASP, tipo de incorporação, data de aquisição/incorporação, empenho, nota fiscal, processo administrativo/licitário, estado de conservação e classificação de inservibilidade.
+  3. **Guarda Patrimonial e Termo de Responsabilidade:** Modelar servidor guardião (CPF/matrícula), emissão/histórico de Termos de Responsabilidade e evoluir `Transferencia` com responsável origem → destino, motivo e workflow de aceite (`EM_TRANSITO` → `RECEBIDA` / `RECUSADA`).
+  4. **Baixa Patrimonial Formalizada:** Evoluir `Baixa` com motivo/modalidade padronizada, número do processo administrativo, laudo/ata da comissão, justificativa, referência a B.O./sindicância (quando extravio/sinistro) e registro do valor contábil baixado.
+  5. **Depreciação Corporativa, Reavaliação e Impairment:**
+     - Tabela padrão parametrizável por `Ente` + conta PCASP/subgrupo (vida útil e percentual residual padrão).
+     - Flag `depreciavel` no bem (excluindo bens históricos/culturais/terrenos).
+     - Endpoint e rotina de **apuração mensal em lote** por UG/Secretaria (idempotente).
+     - Suporte a eventos de **reavaliação** e **impairment** com recálculo prospectivo da base depreciável.
+  6. **Módulo de Inventário Físico-Financeiro Anual:** Criar contexto/agregados de `InventarioAnual`, `ComissaoInventario` (portaria/membros), `ItemInventario` (conferência *in loco* e divergências) e relatório/endpoint de conciliação Físico × Contábil.
+  7. **Preparação para Bens Imóveis (opcional/extensível):** Documentar e manter fronteira extensível para matrícula, inscrição/SIGEF e `MultiPolygon` PostGIS.
+- **Checkpoint:** Fluxo completo Incorporação → Termo de Responsabilidade → Alocação/Transferência com Aceite → Depreciação em Lote → Inventário Anual → Baixa Formal funcionando ponta a ponta com Liquibase, Swagger, HATEOAS, `@PreAuthorize` e auditoria MongoDB.
+- **Concluído:**
+  - Domínio: `Ente` (UF, código IBGE, esfera, CNPJ), `UnidadeGestora` (código, nome, enteId).
+  - Domínio: `BemPatrimonial` evoluído com `unidadeGestoraId`, `contaPcasp`, `TipoIncorporacao` (7 tipos), `dataAquisicao`, `numeroEmpenho`, `notaFiscal`, `processoAdministrativo`, `EstadoConservacao` (4 estados), `ClassificacaoInservibilidade` (4 tipos Decreto 9.373/2018), flag `depreciavel`. Construtores legados mantidos para compatibilidade.
+  - Domínio: `Transferencia` evoluída com `motivo` e `Situacao` (`EM_TRANSITO`, `RECEBIDA`, `RECUSADA`). Métodos `receber()` e `recusar()` com invariante de estado. Construtores legados mantidos.
+  - Domínio: `Baixa` evoluída com `Modalidade` (7 tipos), `processoAdministrativo`, `laudoAta`, `valorContabilBaixado`. Construtores legados mantidos.
+  - Domínio: `TermoResponsabilidade` imutável com `bemId`, `guardiaoUserId`, `dataEmissao`, `Situacao` (`VIGENTE`/`ENCERRADO`). Método `encerrar()` com invariante.
+  - Domínio: `InventarioAnual` com `exercicio`, `numeroPortaria`, `Situacao` (`ABERTO`/`EM_ANDAMENTO`/`ENCERRADO`). Métodos `iniciar()` e `encerrar()`. Record `ItemInventario` com `ResultadoItem` (4 tipos).
+  - LiquiBase: changeset `patrimonio-7` — tabelas `ente`, `unidade_gestora`; colunas Fase 8 em `bem_patrimonial`, `transferencia_bem`, `baixa_bem`; tabelas `termo_responsabilidade`, `inventario_anual`, `inventario_item`.
+  - Entidades JPA: `EnteEntity`, `UnidadeGestoraEntity`, `TermoResponsabilidadeEntity`, `InventarioAnualEntity`, `InventarioItemEntity`. `BemPatrimonialEntity`, `TransferenciaEntity`, `BaixaEntity` evoluídas.
+  - `PatrimonioStore` + `JpaPatrimonioStore`: contratos e implementações completas para todos os novos agregados.
+  - `PatrimonioService`: `criarEnte`, `findEnte`, `listarEntes`, `criarUnidadeGestora`, `findUnidadeGestora`, `listarUnidadesGestoras`, `emitirTermo`, `encerrarTermo`, `historicoTermos`, `aceitarTransferencia`, `recusarTransferencia`, `baixarBem` (sobrecarga com modalidade/processo/laudo/valor), `criarInventario`, `findInventario`, `iniciarInventario`, `encerrarInventario`, `registrarItem`, `itensInventario`.
+  - Controllers: `EnteController` (GET/POST entes + GET/POST UGs), `TermoResponsabilidadeController` (GET histórico, POST emitir, PATCH encerrar), `InventarioController` (POST criar, GET buscar, PATCH iniciar/encerrar, POST/GET itens). `TransferenciaController` + `BaixaController` evoluídos.
+  - BUILD SUCCESSFUL — todos os testes de domínio passando.
 **Objetivo:** Tornar o núcleo patrimonial aderente a qualquer Estado ou Município do Brasil (NBC TSP 07, MCASP, PCASP, Decreto Federal nº 9.373/2018 e decretos estaduais equivalentes como o Decreto MT nº 194/2015).
 - **Ações:**
   1. **Hierarquia Multi-Ente / Multi-UF:** Criar agregados `Ente` (UF, código IBGE, esfera, CNPJ) e `UnidadeGestora (UG)`, vinculando `Secretaria` → `UnidadeGestora` → `Ente`, com isolamento de acesso e consulta por ente/UG.

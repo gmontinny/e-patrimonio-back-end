@@ -27,7 +27,7 @@ spring:
   cloud:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
-      uri: ${VAULT_URI:http://localhost:8200}
+      uri: ${SPRING_CLOUD_VAULT_URI:${VAULT_URI:http://localhost:8200}}
       token: ${VAULT_TOKEN:}
       kv:
         enabled: true
@@ -36,7 +36,9 @@ spring:
 
 auth:
   jwt:
-    secret-base64: ${AUTH_JWT_SECRET_BASE64}
+    # Vault ativo: lido de secret/gmontinny -> auth.jwt.secret-base64
+    # Dev local sem Vault: defina AUTH_JWT_SECRET_BASE64 no .env
+    secret-base64: ${AUTH_JWT_SECRET_BASE64:}
 
 server:
   port: 8080

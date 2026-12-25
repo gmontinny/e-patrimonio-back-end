@@ -2,11 +2,7 @@ package br.com.gmontinny.infrastructure.persistence.patrimonio;
 
 import br.com.gmontinny.application.patrimonio.PatrimonioStore;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
-import br.com.gmontinny.domain.patrimonio.Baixa;
-import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
-import br.com.gmontinny.domain.patrimonio.LancamentoDepreciacao;
-import br.com.gmontinny.domain.patrimonio.ParametroDepreciacao;
-import br.com.gmontinny.domain.patrimonio.Transferencia;
+import br.com.gmontinny.domain.patrimonio.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.OptimisticLockException;
 import org.springframework.stereotype.Repository;
@@ -23,6 +19,8 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     private final EntityManager em;
 
     public JpaPatrimonioStore(EntityManager em) { this.em = em; }
+
+    // --- BemPatrimonial ---
 
     @Override
     public Optional<BemPatrimonial> findBem(String id) {
@@ -70,24 +68,28 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         em.remove(e);
     }
 
+    // --- Transferencia ---
+
     @Override
     public void saveTransferencia(Transferencia t) {
         var e = new TransferenciaEntity();
-        e.bemId = t.getBemId();
-        e.localOrigemId = t.getLocalOrigemId();
-        e.localDestinoId = t.getLocalDestinoId();
-        e.data = t.getData();
-        e.usuarioId = t.getUsuarioId();
-        if (t.getCoordenadaOrigem() != null) {
-            e.coordenadaOrigemLat = t.getCoordenadaOrigem().latitude();
-            e.coordenadaOrigemLon = t.getCoordenadaOrigem().longitude();
-        }
-        if (t.getCoordenadaDestino() != null) {
-            e.coordenadaDestinoLat = t.getCoordenadaDestino().latitude();
-            e.coordenadaDestinoLon = t.getCoordenadaDestino().longitude();
-        }
+        copyToEntity(t, e);
         em.persist(e);
         em.flush();
+    }
+
+    @Override
+    public void updateTransferencia(Transferencia t, int expectedVersion) {
+        var e = em.find(TransferenciaEntity.class, t.getId());
+        if (e == null) throw new IllegalArgumentException("transferência não encontrada");
+        if (e.version != expectedVersion) throw new OptimisticLockException();
+        e.situacao = t.getSituacao().name();
+    }
+
+    @Override
+    public Optional<Transferencia> findTransferenciaById(Long id) {
+        return Optional.ofNullable(em.find(TransferenciaEntity.class, id))
+                .map(this::toDomainTransferencia);
     }
 
     @Override
@@ -99,6 +101,8 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 .getResultList().stream().map(this::toDomainTransferencia).toList();
     }
 
+    // --- Baixa ---
+
     @Override
     public void saveBaixa(Baixa baixa) {
         var e = new BaixaEntity();
@@ -106,6 +110,10 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         e.data = baixa.getData();
         e.hora = baixa.getHora();
         e.usuarioId = baixa.getUsuarioId();
+        e.modalidade = baixa.getModalidade() != null ? baixa.getModalidade().name() : null;
+        e.processoAdministrativo = baixa.getProcessoAdministrativo();
+        e.laudoAta = baixa.getLaudoAta();
+        e.valorContabilBaixado = baixa.getValorContabilBaixado();
         em.persist(e);
         em.flush();
     }
@@ -118,13 +126,17 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     }
 
     @Override
-    public java.util.Optional<Baixa> findBaixaByBem(String bemId) {
+    public Optional<Baixa> findBaixaByBem(String bemId) {
         return em.createQuery(
                 "select b from BaixaEntity b where b.bemId = :id", BaixaEntity.class)
                 .setParameter("id", bemId).setMaxResults(1).getResultStream()
-                .map(e -> new Baixa(e.id, (int) e.version, e.bemId, e.data, e.hora, e.usuarioId))
+                .map(e -> new Baixa(e.id, (int) e.version, e.bemId, e.data, e.hora, e.usuarioId,
+                        e.modalidade != null ? Baixa.Modalidade.valueOf(e.modalidade) : null,
+                        e.processoAdministrativo, e.laudoAta, e.valorContabilBaixado))
                 .findFirst();
     }
+
+    // --- ParametroDepreciacao ---
 
     @Override
     public void saveParametroDepreciacao(ParametroDepreciacao p) {
@@ -191,6 +203,200 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 .toList();
     }
 
+    // --- Ente ---
+
+    @Override
+    public Ente saveEnte(Ente ente) {
+        var e = new EnteEntity();
+        e.nome = ente.getNome();
+        e.uf = ente.getUf();
+        e.codigoIbge = ente.getCodigoIbge();
+        e.esfera = ente.getEsfera().name();
+        e.cnpj = ente.getCnpj();
+        em.persist(e);
+        em.flush();
+        return new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
+                Ente.Esfera.valueOf(e.esfera), e.cnpj);
+    }
+
+    @Override
+    public Optional<Ente> findEnte(Long id) {
+        return Optional.ofNullable(em.find(EnteEntity.class, id))
+                .map(e -> new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
+                        Ente.Esfera.valueOf(e.esfera), e.cnpj));
+    }
+
+    @Override
+    public List<Ente> findAllEntes() {
+        return em.createQuery("select e from EnteEntity e", EnteEntity.class)
+                .getResultList().stream()
+                .map(e -> new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
+                        Ente.Esfera.valueOf(e.esfera), e.cnpj))
+                .toList();
+    }
+
+    // --- UnidadeGestora ---
+
+    @Override
+    public UnidadeGestora saveUnidadeGestora(UnidadeGestora ug) {
+        var e = new UnidadeGestoraEntity();
+        e.enteId = ug.getEnteId();
+        e.codigo = ug.getCodigo();
+        e.nome = ug.getNome();
+        em.persist(e);
+        em.flush();
+        return new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome);
+    }
+
+    @Override
+    public Optional<UnidadeGestora> findUnidadeGestora(Long id) {
+        return Optional.ofNullable(em.find(UnidadeGestoraEntity.class, id))
+                .map(e -> new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome));
+    }
+
+    @Override
+    public List<UnidadeGestora> findUnidadesGestorasByEnte(Long enteId) {
+        return em.createQuery(
+                "select u from UnidadeGestoraEntity u where u.enteId = :id",
+                UnidadeGestoraEntity.class)
+                .setParameter("id", enteId).getResultList().stream()
+                .map(e -> new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome))
+                .toList();
+    }
+
+    // --- TermoResponsabilidade ---
+
+    @Override
+    public void saveTermoResponsabilidade(TermoResponsabilidade termo) {
+        var e = new TermoResponsabilidadeEntity();
+        e.bemId = termo.getBemId();
+        e.guardiaoUserId = termo.getGuardiaoUserId();
+        e.dataEmissao = termo.getDataEmissao();
+        e.situacao = termo.getSituacao().name();
+        e.dataEncerramento = termo.getDataEncerramento();
+        em.persist(e);
+        em.flush();
+    }
+
+    @Override
+    public void updateTermoResponsabilidade(TermoResponsabilidade termo, int expectedVersion) {
+        var e = em.find(TermoResponsabilidadeEntity.class, termo.getId());
+        if (e == null) throw new IllegalArgumentException("termo não encontrado");
+        if (e.version != expectedVersion) throw new OptimisticLockException();
+        e.situacao = termo.getSituacao().name();
+        e.dataEncerramento = termo.getDataEncerramento();
+    }
+
+    @Override
+    public List<TermoResponsabilidade> findTermosByBem(String bemId) {
+        return em.createQuery(
+                "select t from TermoResponsabilidadeEntity t where t.bemId = :id order by t.dataEmissao desc",
+                TermoResponsabilidadeEntity.class)
+                .setParameter("id", bemId).getResultList().stream()
+                .map(this::toDomainTermo).toList();
+    }
+
+    @Override
+    public Optional<TermoResponsabilidade> findTermoVigenteByBem(String bemId) {
+        return em.createQuery(
+                "select t from TermoResponsabilidadeEntity t where t.bemId = :id and t.situacao = 'VIGENTE'",
+                TermoResponsabilidadeEntity.class)
+                .setParameter("id", bemId).setMaxResults(1).getResultStream()
+                .map(this::toDomainTermo).findFirst();
+    }
+
+    // --- InventarioAnual ---
+
+    @Override
+    public InventarioAnual saveInventario(InventarioAnual inv) {
+        var e = new InventarioAnualEntity();
+        e.unidadeGestoraId = inv.getUnidadeGestoraId();
+        e.exercicio = inv.getExercicio();
+        e.numeroPortaria = inv.getNumeroPortaria();
+        e.situacao = inv.getSituacao().name();
+        e.dataInicio = inv.getDataInicio();
+        e.dataEncerramento = inv.getDataEncerramento();
+        em.persist(e);
+        em.flush();
+        return new InventarioAnual(e.id, (int) e.version, e.unidadeGestoraId, e.exercicio,
+                e.numeroPortaria, InventarioAnual.Situacao.valueOf(e.situacao),
+                e.dataInicio, e.dataEncerramento);
+    }
+
+    @Override
+    public void updateInventario(InventarioAnual inv, int expectedVersion) {
+        var e = em.find(InventarioAnualEntity.class, inv.getId());
+        if (e == null) throw new IllegalArgumentException("inventário não encontrado");
+        if (e.version != expectedVersion) throw new OptimisticLockException();
+        e.situacao = inv.getSituacao().name();
+        e.dataEncerramento = inv.getDataEncerramento();
+    }
+
+    @Override
+    public Optional<InventarioAnual> findInventario(Long id) {
+        return Optional.ofNullable(em.find(InventarioAnualEntity.class, id))
+                .map(e -> new InventarioAnual(e.id, (int) e.version, e.unidadeGestoraId,
+                        e.exercicio, e.numeroPortaria,
+                        InventarioAnual.Situacao.valueOf(e.situacao),
+                        e.dataInicio, e.dataEncerramento));
+    }
+
+    @Override
+    public Optional<InventarioAnual> findInventarioByUgExercicio(Long ugId, int exercicio) {
+        return em.createQuery(
+                "select i from InventarioAnualEntity i where i.unidadeGestoraId = :ug and i.exercicio = :ex",
+                InventarioAnualEntity.class)
+                .setParameter("ug", ugId).setParameter("ex", exercicio)
+                .setMaxResults(1).getResultStream()
+                .map(e -> new InventarioAnual(e.id, (int) e.version, e.unidadeGestoraId,
+                        e.exercicio, e.numeroPortaria,
+                        InventarioAnual.Situacao.valueOf(e.situacao),
+                        e.dataInicio, e.dataEncerramento))
+                .findFirst();
+    }
+
+    @Override
+    public void saveItemInventario(InventarioAnual.ItemInventario item) {
+        var e = new InventarioItemEntity();
+        e.inventarioId = item.inventarioId();
+        e.bemId = item.bemId();
+        e.resultado = item.resultado().name();
+        e.observacao = item.observacao();
+        em.persist(e);
+        em.flush();
+    }
+
+    @Override
+    public List<InventarioAnual.ItemInventario> findItensByInventario(Long inventarioId) {
+        return em.createQuery(
+                "select i from InventarioItemEntity i where i.inventarioId = :id",
+                InventarioItemEntity.class)
+                .setParameter("id", inventarioId).getResultList().stream()
+                .map(e -> new InventarioAnual.ItemInventario(e.id, e.inventarioId, e.bemId,
+                        InventarioAnual.ResultadoItem.valueOf(e.resultado), e.observacao))
+                .toList();
+    }
+
+    // --- Mapeamentos privados ---
+
+    private void copyToEntity(Transferencia t, TransferenciaEntity e) {
+        e.bemId = t.getBemId();
+        e.localOrigemId = t.getLocalOrigemId();
+        e.localDestinoId = t.getLocalDestinoId();
+        e.data = t.getData();
+        e.usuarioId = t.getUsuarioId();
+        e.motivo = t.getMotivo();
+        e.situacao = t.getSituacao().name();
+        if (t.getCoordenadaOrigem() != null) {
+            e.coordenadaOrigemLat = t.getCoordenadaOrigem().latitude();
+            e.coordenadaOrigemLon = t.getCoordenadaOrigem().longitude();
+        }
+        if (t.getCoordenadaDestino() != null) {
+            e.coordenadaDestinoLat = t.getCoordenadaDestino().latitude();
+            e.coordenadaDestinoLon = t.getCoordenadaDestino().longitude();
+        }
+    }
+
     private void copyToEntity(ParametroDepreciacao p, ParametroDepreciacaoEntity e) {
         e.bemId = p.getBemId();
         e.valorAquisicao = p.getValorAquisicao();
@@ -204,8 +410,17 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 ? new CoordenadaGeografica(e.coordenadaOrigemLat, e.coordenadaOrigemLon) : null;
         var destino = (e.coordenadaDestinoLat != null && e.coordenadaDestinoLon != null)
                 ? new CoordenadaGeografica(e.coordenadaDestinoLat, e.coordenadaDestinoLon) : null;
+        var situacao = e.situacao != null
+                ? Transferencia.Situacao.valueOf(e.situacao) : Transferencia.Situacao.RECEBIDA;
         return new Transferencia(e.id, (int) e.version, e.bemId,
-                e.localOrigemId, e.localDestinoId, origem, destino, e.data, e.usuarioId);
+                e.localOrigemId, e.localDestinoId, origem, destino, e.data, e.usuarioId,
+                e.motivo, situacao);
+    }
+
+    private TermoResponsabilidade toDomainTermo(TermoResponsabilidadeEntity e) {
+        return new TermoResponsabilidade(e.id, (int) e.version, e.bemId, e.guardiaoUserId,
+                e.dataEmissao, TermoResponsabilidade.Situacao.valueOf(e.situacao),
+                e.dataEncerramento);
     }
 
     private BemPatrimonial toDomain(BemPatrimonialEntity e) {
@@ -214,7 +429,12 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         return new BemPatrimonial(e.id, (int) e.version, e.serial,
                 BemPatrimonial.Situacao.valueOf(e.situacao),
                 e.statusBaixa, e.observacao, e.imagem,
-                e.materialId, e.modeloId, e.fornecedorId, e.localId, coord);
+                e.materialId, e.modeloId, e.fornecedorId, e.localId, coord,
+                e.unidadeGestoraId, e.contaPcasp,
+                e.tipoIncorporacao != null ? BemPatrimonial.TipoIncorporacao.valueOf(e.tipoIncorporacao) : null,
+                e.dataAquisicao, e.numeroEmpenho, e.notaFiscal, e.processoAdministrativo,
+                e.estadoConservacao != null ? BemPatrimonial.EstadoConservacao.valueOf(e.estadoConservacao) : null,
+                e.depreciavel);
     }
 
     private void copyToEntity(BemPatrimonial b, BemPatrimonialEntity e) {
@@ -228,6 +448,17 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         e.modeloId = b.getModeloId();
         e.fornecedorId = b.getFornecedorId();
         e.localId = b.getLocalId();
+        e.unidadeGestoraId = b.getUnidadeGestoraId();
+        e.contaPcasp = b.getContaPcasp();
+        e.tipoIncorporacao = b.getTipoIncorporacao() != null ? b.getTipoIncorporacao().name() : null;
+        e.dataAquisicao = b.getDataAquisicao();
+        e.numeroEmpenho = b.getNumeroEmpenho();
+        e.notaFiscal = b.getNotaFiscal();
+        e.processoAdministrativo = b.getProcessoAdministrativo();
+        e.estadoConservacao = b.getEstadoConservacao() != null ? b.getEstadoConservacao().name() : null;
+        e.classificacaoInservibilidade = b.getClassificacaoInservibilidade() != null
+                ? b.getClassificacaoInservibilidade().name() : null;
+        e.depreciavel = b.isDepreciavel();
         if (b.getCoordenada() != null) {
             e.coordenadaLat = b.getCoordenada().latitude();
             e.coordenadaLon = b.getCoordenada().longitude();

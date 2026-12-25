@@ -10,7 +10,7 @@ class BemPatrimonialEntity {
     @Column(length = 50)
     String id;
 
-    @Column(length = 100, unique = true)
+    @Column(length = 100)
     String serial;
 
     @Column(nullable = false, length = 10)
@@ -42,6 +42,37 @@ class BemPatrimonialEntity {
 
     @Column(name = "coordenada_lon")
     Double coordenadaLon;
+
+    // Fase 8
+    @Column(name = "unidade_gestora_id")
+    Long unidadeGestoraId;
+
+    @Column(name = "conta_pcasp", length = 20)
+    String contaPcasp;
+
+    @Column(name = "tipo_incorporacao", length = 30)
+    String tipoIncorporacao;
+
+    @Column(name = "data_aquisicao")
+    java.time.LocalDate dataAquisicao;
+
+    @Column(name = "numero_empenho", length = 50)
+    String numeroEmpenho;
+
+    @Column(name = "nota_fiscal", length = 50)
+    String notaFiscal;
+
+    @Column(name = "processo_administrativo", length = 100)
+    String processoAdministrativo;
+
+    @Column(name = "estado_conservacao", length = 20)
+    String estadoConservacao;
+
+    @Column(name = "classificacao_inservibilidade", length = 30)
+    String classificacaoInservibilidade;
+
+    @Column(nullable = false)
+    boolean depreciavel = true;
 
     @Version
     long version;

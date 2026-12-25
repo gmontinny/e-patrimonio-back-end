@@ -1,16 +1,11 @@
 package br.com.gmontinny.application.patrimonio;
 
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
-import br.com.gmontinny.domain.patrimonio.Baixa;
-import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
-import br.com.gmontinny.domain.patrimonio.LancamentoDepreciacao;
-import br.com.gmontinny.domain.patrimonio.ParametroDepreciacao;
-import br.com.gmontinny.domain.patrimonio.Transferencia;
+import br.com.gmontinny.domain.patrimonio.*;
 import br.com.gmontinny.infrastructure.audit.Auditable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
@@ -54,7 +49,9 @@ public class PatrimonioService {
 
     @Auditable(operacao = "REMOVER", recurso = "bem_patrimonial")
     public void removerBem(String id, int version) {
-        store.findBem(id).orElseThrow(BemNaoEncontrado::new);
+        var bem = store.findBem(id).orElseThrow(BemNaoEncontrado::new);
+        if (bem.isStatusBaixa()) throw new IllegalStateException("bem tombado não pode ser excluído fisicamente; registre uma baixa formal");
+        if (store.existsBaixaByBem(id)) throw new IllegalStateException("bem tombado não pode ser excluído fisicamente; registre uma baixa formal");
         store.deleteBem(id, version);
     }
 
@@ -67,9 +64,27 @@ public class PatrimonioService {
         CoordenadaGeografica coordenadaOrigem = bem.getCoordenada();
         bem.transferir(localDestinoId, coordenadaDestino);
         store.updateBem(bem, bem.getVersion());
-        var t = new Transferencia(bemId, localOrigemId, localDestinoId,
-                coordenadaOrigem, coordenadaDestino, data, usuarioId);
+        var t = new Transferencia(null, 0, bemId, localOrigemId, localDestinoId,
+                coordenadaOrigem, coordenadaDestino, data, usuarioId, null, Transferencia.Situacao.EM_TRANSITO);
         store.saveTransferencia(t);
+        return t;
+    }
+
+    @Auditable(operacao = "ACEITAR_TRANSFERENCIA", recurso = "bem_patrimonial")
+    public Transferencia aceitarTransferencia(Long transferenciaId, int version) {
+        var t = store.findTransferenciaById(transferenciaId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("transferência não encontrada"));
+        t.receber();
+        store.updateTransferencia(t, version);
+        return t;
+    }
+
+    @Auditable(operacao = "RECUSAR_TRANSFERENCIA", recurso = "bem_patrimonial")
+    public Transferencia recusarTransferencia(Long transferenciaId, int version) {
+        var t = store.findTransferenciaById(transferenciaId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("transferência não encontrada"));
+        t.recusar();
+        store.updateTransferencia(t, version);
         return t;
     }
 
@@ -79,14 +94,22 @@ public class PatrimonioService {
     }
 
     @Auditable(operacao = "BAIXAR", recurso = "bem_patrimonial")
-    public Baixa baixarBem(String bemId, Long usuarioId) {
+    public Baixa baixarBem(String bemId, Long usuarioId,
+                           Baixa.Modalidade modalidade, String processo,
+                           String laudoAta, BigDecimal valorContabil) {
         if (store.existsBaixaByBem(bemId)) throw new BemJaCadastrado("bem já possui baixa registrada");
         var bem = store.findBem(bemId).orElseThrow(BemNaoEncontrado::new);
         bem.baixar();
         store.updateBem(bem, bem.getVersion());
-        var baixa = new Baixa(bemId, LocalDate.now(), LocalTime.now(), usuarioId);
+        var baixa = new Baixa(null, 0, bemId, LocalDate.now(), LocalTime.now(),
+                usuarioId, modalidade, processo, laudoAta, valorContabil);
         store.saveBaixa(baixa);
         return baixa;
+    }
+
+    /** Sobrecarga legado — mantém compatibilidade com testes existentes */
+    public Baixa baixarBem(String bemId, Long usuarioId) {
+        return baixarBem(bemId, usuarioId, null, null, null, null);
     }
 
     public Baixa findBaixaByBem(String bemId) {
@@ -136,10 +159,12 @@ public class PatrimonioService {
                 .map(LancamentoDepreciacao::getDepreciacaoAcumulada)
                 .max(BigDecimal::compareTo)
                 .orElse(BigDecimal.ZERO);
-        BigDecimal taxaMensal = param.taxaMensal();
-        BigDecimal novaAcumulada = acumuladaAnterior.add(taxaMensal);
         BigDecimal depreciavel = param.getValorAquisicao().subtract(param.getValorResidual());
-        if (novaAcumulada.compareTo(depreciavel) > 0) novaAcumulada = depreciavel;
+        boolean ultimaParcela = !competencia.plusMonths(1)
+                .isBefore(param.getInicioDepreciacao().plusMonths(param.getVidaUtilMeses()));
+        BigDecimal novaAcumulada = ultimaParcela
+                ? depreciavel
+                : acumuladaAnterior.add(param.taxaMensal()).min(depreciavel);
         BigDecimal periodo = novaAcumulada.subtract(acumuladaAnterior);
         var lancamento = new LancamentoDepreciacao(bemId, competencia, periodo,
                 novaAcumulada, param.getValorResidual(), param.getValorAquisicao());
@@ -158,12 +183,14 @@ public class PatrimonioService {
                 new RecursoNaoEncontrado("parâmetros de depreciação não configurados"));
         List<LancamentoDepreciacao> simulacao = new ArrayList<>();
         BigDecimal acumulada = BigDecimal.ZERO;
-        BigDecimal taxaMensal = param.taxaMensal();
         BigDecimal depreciavel = param.getValorAquisicao().subtract(param.getValorResidual());
-        for (int i = 0; i < param.getVidaUtilMeses(); i++) {
+        int meses = param.getVidaUtilMeses();
+        for (int i = 0; i < meses; i++) {
             YearMonth comp = param.getInicioDepreciacao().plusMonths(i);
-            BigDecimal novaAcumulada = acumulada.add(taxaMensal);
-            if (novaAcumulada.compareTo(depreciavel) > 0) novaAcumulada = depreciavel;
+            boolean ultima = (i == meses - 1);
+            BigDecimal novaAcumulada = ultima
+                    ? depreciavel
+                    : acumulada.add(param.taxaMensal()).min(depreciavel);
             BigDecimal periodo = novaAcumulada.subtract(acumulada);
             simulacao.add(new LancamentoDepreciacao(bemId, comp, periodo,
                     novaAcumulada, param.getValorResidual(), param.getValorAquisicao()));
@@ -173,7 +200,114 @@ public class PatrimonioService {
         return simulacao;
     }
 
-    // --- Exceções ---
+    // --- Ente e UnidadeGestora ---
+
+    @Auditable(operacao = "CRIAR", recurso = "ente")
+    public Ente criarEnte(String nome, String uf, String codigoIbge,
+                          Ente.Esfera esfera, String cnpj) {
+        return store.saveEnte(new Ente(nome, uf, codigoIbge, esfera, cnpj));
+    }
+
+    public Ente findEnte(Long id) {
+        return store.findEnte(id).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
+    }
+
+    public List<Ente> listarEntes() { return store.findAllEntes(); }
+
+    @Auditable(operacao = "CRIAR", recurso = "unidade_gestora")
+    public UnidadeGestora criarUnidadeGestora(Long enteId, String codigo, String nome) {
+        store.findEnte(enteId).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
+        return store.saveUnidadeGestora(new UnidadeGestora(enteId, codigo, nome));
+    }
+
+    public UnidadeGestora findUnidadeGestora(Long id) {
+        return store.findUnidadeGestora(id)
+                .orElseThrow(() -> new RecursoNaoEncontrado("unidade gestora não encontrada"));
+    }
+
+    public List<UnidadeGestora> listarUnidadesGestoras(Long enteId) {
+        return store.findUnidadesGestorasByEnte(enteId);
+    }
+
+    // --- TermoResponsabilidade ---
+
+    @Auditable(operacao = "EMITIR_TERMO", recurso = "bem_patrimonial")
+    public TermoResponsabilidade emitirTermo(String bemId, String guardiaoUserId, LocalDate dataEmissao) {
+        store.findBem(bemId).orElseThrow(BemNaoEncontrado::new);
+        store.findTermoVigenteByBem(bemId).ifPresent(t -> {
+            t.encerrar(dataEmissao.minusDays(1));
+            store.updateTermoResponsabilidade(t, t.getVersion());
+        });
+        var termo = new TermoResponsabilidade(bemId, guardiaoUserId, dataEmissao);
+        store.saveTermoResponsabilidade(termo);
+        return termo;
+    }
+
+    @Auditable(operacao = "ENCERRAR_TERMO", recurso = "bem_patrimonial")
+    public TermoResponsabilidade encerrarTermo(String bemId, LocalDate dataEncerramento, int version) {
+        var termo = store.findTermoVigenteByBem(bemId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("termo vigente não encontrado"));
+        termo.encerrar(dataEncerramento);
+        store.updateTermoResponsabilidade(termo, version);
+        return termo;
+    }
+
+    public List<TermoResponsabilidade> historicoTermos(String bemId) {
+        store.findBem(bemId).orElseThrow(BemNaoEncontrado::new);
+        return store.findTermosByBem(bemId);
+    }
+
+    // --- InventarioAnual ---
+
+    @Auditable(operacao = "CRIAR", recurso = "inventario")
+    public InventarioAnual criarInventario(Long ugId, int exercicio,
+                                           String numeroPortaria, LocalDate dataInicio) {
+        store.findUnidadeGestora(ugId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("unidade gestora não encontrada"));
+        if (store.findInventarioByUgExercicio(ugId, exercicio).isPresent())
+            throw new BemJaCadastrado("inventário já existe para este exercício");
+        return store.saveInventario(new InventarioAnual(ugId, exercicio, numeroPortaria, dataInicio));
+    }
+
+    public InventarioAnual findInventario(Long id) {
+        return store.findInventario(id)
+                .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
+    }
+
+    @Auditable(operacao = "INICIAR_INVENTARIO", recurso = "inventario")
+    public InventarioAnual iniciarInventario(Long id, int version) {
+        var inv = store.findInventario(id)
+                .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
+        inv.iniciar();
+        store.updateInventario(inv, version);
+        return inv;
+    }
+
+    @Auditable(operacao = "ENCERRAR_INVENTARIO", recurso = "inventario")
+    public InventarioAnual encerrarInventario(Long id, LocalDate dataEncerramento, int version) {
+        var inv = store.findInventario(id)
+                .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
+        inv.encerrar(dataEncerramento);
+        store.updateInventario(inv, version);
+        return inv;
+    }
+
+    @Auditable(operacao = "REGISTRAR_ITEM_INVENTARIO", recurso = "inventario")
+    public InventarioAnual.ItemInventario registrarItem(Long inventarioId, String bemId,
+                                                        InventarioAnual.ResultadoItem resultado,
+                                                        String observacao) {
+        store.findInventario(inventarioId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
+        var item = new InventarioAnual.ItemInventario(null, inventarioId, bemId, resultado, observacao);
+        store.saveItemInventario(item);
+        return item;
+    }
+
+    public List<InventarioAnual.ItemInventario> itensInventario(Long inventarioId) {
+        store.findInventario(inventarioId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
+        return store.findItensByInventario(inventarioId);
+    }
 
     public static class BemNaoEncontrado extends RuntimeException {
         public BemNaoEncontrado() { super("bem patrimonial não encontrado"); }

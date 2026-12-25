@@ -38,6 +38,12 @@ class TransferenciaEntity {
     @Column(name = "usuario_id", nullable = false)
     Long usuarioId;
 
+    @Column(length = 255)
+    String motivo;
+
+    @Column(nullable = false, length = 20)
+    String situacao;
+
     @Version
     long version;
 }

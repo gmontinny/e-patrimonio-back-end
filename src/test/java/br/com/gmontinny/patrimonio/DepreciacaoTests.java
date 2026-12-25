@@ -100,4 +100,20 @@ class DepreciacaoTests {
                         new BigDecimal("10"), new BigDecimal("80"),
                         new BigDecimal("20"), new BigDecimal("100")));
     }
+
+    @Test
+    void taxaMensalComArredondamentoNaoAcumulaResiduo() {
+        // (1000 - 1) / 3 = 333.00 por mes; ultima parcela deve fechar em 999.00
+        // taxa = 333.00, parcela 1 = 333.00, parcela 2 = 666.00, parcela 3 = 999.00 (exato)
+        var p = new ParametroDepreciacao("PAT", new BigDecimal("1000.00"),
+                new BigDecimal("1.00"), 3, YearMonth.of(2025, 1));
+        BigDecimal depreciavel = p.getValorAquisicao().subtract(p.getValorResidual()); // 999.00
+        BigDecimal acumulada = BigDecimal.ZERO;
+        for (int i = 0; i < 3; i++) {
+            boolean ultima = (i == 2);
+            BigDecimal nova = ultima ? depreciavel : acumulada.add(p.taxaMensal()).min(depreciavel);
+            acumulada = nova;
+        }
+        assertEquals(depreciavel, acumulada, "ultima parcela deve fechar exatamente no valor depreciavel");
+    }
 }

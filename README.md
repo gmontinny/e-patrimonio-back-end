@@ -110,7 +110,8 @@ src/main/resources/db/changelog/
 ├── catalogo.yaml              # Catálogo: material, modelo, local, subgrupo, marca, setor,
 │                              #   grupo, secretaria, fornecedor (+ PostGIS)
 └── patrimonio.yaml            # Patrimônio: bem_patrimonial, transferencia_bem, baixa_bem,
-│                              #   parametro_depreciacao, lancamento_depreciacao
+                               #   parametro_depreciacao, lancamento_depreciacao
+                               #   + patrimonio-6: geometry(Point,4326) + índices GIST
 ```
 
 ### Modelo de identidade (espelho do legado)
@@ -136,7 +137,9 @@ Todas as tabelas possuem coluna `version` para **controle de concorrência otimi
 - Todos os endpoints protegidos com `@PreAuthorize` via SpEL: `@accountService.allowedByNome(...)`
 - Senhas armazenadas com **BCrypt**
 - **Rate Limit distribuído** via Bucket4j + Redis: 100 req/min por IP, resposta `429` com `Retry-After`
-- Secrets de produção gerenciados pelo **Vault** (desabilitado em dev via `spring.cloud.vault.enabled=false`)
+- Secrets de produção gerenciados pelo **Vault** — ativo no Docker Compose (`SPRING_CLOUD_VAULT_ENABLED=true`), provisionado via `scripts/vault-provision.sh`
+- `usuarioId` do operador extraído **exclusivamente do JWT** — nunca aceito no payload do cliente
+- Bem tombado **não pode ser excluído fisicamente** — DELETE bloqueado por invariante de serviço (422)
 
 ---
 
@@ -253,7 +256,7 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `POST` | `/api/v1/patrimonio/bens` | Cadastra novo bem |
 | `GET` | `/api/v1/patrimonio/bens/{id}` | Busca bem por número de tombamento |
 | `PUT` | `/api/v1/patrimonio/bens/{id}` | Altera bem (impede se baixado) |
-| `DELETE` | `/api/v1/patrimonio/bens/{id}` | Remove bem |
+| `DELETE` | `/api/v1/patrimonio/bens/{id}` | Remove bem (bloqueado se tombado/baixado) |
 | `GET` | `/api/v1/patrimonio/bens/{id}/transferencias` | Histórico de transferências |
 | `POST` | `/api/v1/patrimonio/bens/{id}/transferencias` | Executa transferência de local |
 | `GET` | `/api/v1/patrimonio/bens/{id}/baixa` | Consulta baixa do bem |
@@ -281,18 +284,23 @@ Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 ./gradlew bootJar
 ```
 
-Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de logout, controle de permissões, concorrência otimista, validação de domínio do catálogo, BemPatrimonial (baixa, transferência, invariantes), Transferencia (validações, coordenadas), Baixa (unicidade, invariantes de domínio) e Depreciacao (parâmetros, taxa mensal, valor líquido, idempotência).
+Os testes cobrem: autenticação JWT, rotação de refresh token, blacklist de logout, controle de permissões, concorrência otimista, validação de domínio do catálogo, BemPatrimonial (baixa, transferência, invariantes, DELETE físico bloqueado), Transferencia (validações, coordenadas), Baixa (unicidade, invariantes de domínio) e Depreciacao (parâmetros, taxa mensal, valor líquido, idempotência, fechamento exato na última parcela).
 
 ---
 
 ## Deploy com Docker
 
 ```bash
+# 1. Provisionar segredos no Vault (execute após `docker compose up -d vault`)
+VAULT_TOKEN=<token> AUTH_JWT_SECRET_BASE64=$(openssl rand -base64 32) sh scripts/vault-provision.sh
+
+# 2. Subir toda a stack
 docker build -t e-patrimonio:latest .
 docker compose up -d
 ```
 
 Imagem multi-stage (JDK 25 compilar → JRE 25 executar), usuário não-root (`uid 10001`).
+O Vault é ativado automaticamente no `compose.yaml` — `AUTH_JWT_SECRET_BASE64` nunca aparece em texto claro no ambiente de produção.
 
 ---
 
@@ -309,6 +317,10 @@ Imagem multi-stage (JDK 25 compilar → JRE 25 executar), usuário não-root (`u
 | 5b | Catálogo estendido: Grupo, Secretaria, Fornecedor + PostGIS + `CoordenadaGeografica` | ✅ |
 | 5c | Patrimônio: BemPatrimonial ✅, Transferencia ✅, Baixa ✅, Depreciacao ✅ | ✅ |
 | 6 | Validação final e entrega de contrato ao Front-End | ✅ |
+| 7 | Hardening: JWT autoria, DELETE físico bloqueado, PostGIS GIST, depreciação exata, Vault ativo | ✅ |
+| 8 | Adequação pública: Multi-Ente, NBC TSP 07, MCASP, Termos de Responsabilidade, Inventário | ✅ |
+| 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD) | ⏳ |
+| 10 | Homologação nacional com Testcontainers | ⏳ |
 
 ---
 

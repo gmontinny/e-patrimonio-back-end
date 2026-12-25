@@ -1,10 +1,15 @@
 package br.com.gmontinny.patrimonio;
 
+import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.PatrimonioStore;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
 import org.junit.jupiter.api.Test;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 class BemPatrimonialTests {
 
@@ -81,5 +86,28 @@ class BemPatrimonialTests {
         assertThrows(IllegalArgumentException.class, () -> new CoordenadaGeografica(0.0, 181.0));
         assertDoesNotThrow(() -> new CoordenadaGeografica(-90.0, 180.0));
         assertDoesNotThrow(() -> new CoordenadaGeografica(90.0, -180.0));
+    }
+
+    @Test
+    void deleteFisicoDeBemsComBaixaBloqueado() {
+        var store = mock(PatrimonioStore.class);
+        var bem = new BemPatrimonial("PAT-001", 0, null, BemPatrimonial.Situacao.INATIVO,
+                true, null, null, 1L, 1L, 1L, 1L, null);
+        when(store.findBem("PAT-001")).thenReturn(Optional.of(bem));
+        var service = new PatrimonioService(store);
+        assertThrows(IllegalStateException.class, () -> service.removerBem("PAT-001", 0));
+        verify(store, never()).deleteBem(any(), anyInt());
+    }
+
+    @Test
+    void deleteFisicoDeBemsComStatusBaixaBloqueado() {
+        var store = mock(PatrimonioStore.class);
+        var bem = new BemPatrimonial("PAT-002", 0, null, BemPatrimonial.Situacao.INATIVO,
+                true, null, null, 1L, 1L, 1L, 1L, null);
+        when(store.findBem("PAT-002")).thenReturn(Optional.of(bem));
+        when(store.existsBaixaByBem("PAT-002")).thenReturn(false);
+        var service = new PatrimonioService(store);
+        assertThrows(IllegalStateException.class, () -> service.removerBem("PAT-002", 0));
+        verify(store, never()).deleteBem(any(), anyInt());
     }
 }

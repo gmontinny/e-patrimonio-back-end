@@ -24,6 +24,18 @@ class BaixaEntity {
     @Column(name = "usuario_id", nullable = false)
     Long usuarioId;
 
+    @Column(length = 30)
+    String modalidade;
+
+    @Column(name = "processo_administrativo", length = 100)
+    String processoAdministrativo;
+
+    @Column(name = "laudo_ata", length = 255)
+    String laudoAta;
+
+    @Column(name = "valor_contabil_baixado", precision = 15, scale = 2)
+    java.math.BigDecimal valorContabilBaixado;
+
     @Version
     long version;
 }

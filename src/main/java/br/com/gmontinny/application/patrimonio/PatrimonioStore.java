@@ -2,9 +2,13 @@ package br.com.gmontinny.application.patrimonio;
 
 import br.com.gmontinny.domain.patrimonio.Baixa;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
+import br.com.gmontinny.domain.patrimonio.Ente;
+import br.com.gmontinny.domain.patrimonio.InventarioAnual;
 import br.com.gmontinny.domain.patrimonio.LancamentoDepreciacao;
 import br.com.gmontinny.domain.patrimonio.ParametroDepreciacao;
+import br.com.gmontinny.domain.patrimonio.TermoResponsabilidade;
 import br.com.gmontinny.domain.patrimonio.Transferencia;
+import br.com.gmontinny.domain.patrimonio.UnidadeGestora;
 
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +24,8 @@ public interface PatrimonioStore {
     void deleteBem(String id, int expectedVersion);
 
     void saveTransferencia(Transferencia t);
+    void updateTransferencia(Transferencia t, int expectedVersion);
+    Optional<Transferencia> findTransferenciaById(Long id);
     List<Transferencia> findTransferenciasByBem(String bemId);
 
     void saveBaixa(Baixa baixa);
@@ -32,4 +38,25 @@ public interface PatrimonioStore {
     void saveLancamento(LancamentoDepreciacao l);
     boolean existsLancamento(String bemId, String competencia);
     List<LancamentoDepreciacao> findLancamentosByBem(String bemId);
+
+    // Fase 8
+    Ente saveEnte(Ente ente);
+    Optional<Ente> findEnte(Long id);
+    List<Ente> findAllEntes();
+
+    UnidadeGestora saveUnidadeGestora(UnidadeGestora ug);
+    Optional<UnidadeGestora> findUnidadeGestora(Long id);
+    List<UnidadeGestora> findUnidadesGestorasByEnte(Long enteId);
+
+    void saveTermoResponsabilidade(TermoResponsabilidade termo);
+    void updateTermoResponsabilidade(TermoResponsabilidade termo, int expectedVersion);
+    List<TermoResponsabilidade> findTermosByBem(String bemId);
+    Optional<TermoResponsabilidade> findTermoVigenteByBem(String bemId);
+
+    InventarioAnual saveInventario(InventarioAnual inv);
+    void updateInventario(InventarioAnual inv, int expectedVersion);
+    Optional<InventarioAnual> findInventario(Long id);
+    Optional<InventarioAnual> findInventarioByUgExercicio(Long ugId, int exercicio);
+    void saveItemInventario(InventarioAnual.ItemInventario item);
+    List<InventarioAnual.ItemInventario> findItensByInventario(Long inventarioId);
 }

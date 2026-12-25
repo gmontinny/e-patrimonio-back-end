@@ -258,3 +258,301 @@ databaseChangeLog:
             tableName: lancamento_depreciacao
             columnNames: bem_id, competencia
             constraintName: uq_lancamento_bem_competencia
+
+  - changeSet:
+      id: patrimonio-6
+      author: gmontinny
+      dbms: postgresql
+      changes:
+        - addColumn:
+            tableName: bem_patrimonial
+            columns:
+              - column:
+                  name: geom
+                  type: geometry(Point,4326)
+        - addColumn:
+            tableName: transferencia_bem
+            columns:
+              - column:
+                  name: geom_origem
+                  type: geometry(Point,4326)
+              - column:
+                  name: geom_destino
+                  type: geometry(Point,4326)
+        - addColumn:
+            tableName: catalogo_local
+            columns:
+              - column:
+                  name: geom
+                  type: geometry(Point,4326)
+        - sql:
+            sql: >
+              CREATE INDEX IF NOT EXISTS idx_bem_geom
+                ON bem_patrimonial USING GIST (geom);
+              CREATE INDEX IF NOT EXISTS idx_transferencia_geom_origem
+                ON transferencia_bem USING GIST (geom_origem);
+              CREATE INDEX IF NOT EXISTS idx_transferencia_geom_destino
+                ON transferencia_bem USING GIST (geom_destino);
+              CREATE INDEX IF NOT EXISTS idx_local_geom
+                ON catalogo_local USING GIST (geom);
+
+  - changeSet:
+      id: patrimonio-7
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: ente
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: nome
+                  type: varchar(150)
+                  constraints: { nullable: false }
+              - column:
+                  name: uf
+                  type: varchar(2)
+                  constraints: { nullable: false }
+              - column:
+                  name: codigo_ibge
+                  type: varchar(10)
+                  constraints: { nullable: false, unique: true }
+              - column:
+                  name: esfera
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: cnpj
+                  type: varchar(18)
+                  constraints: { nullable: false, unique: true }
+
+        - createTable:
+            tableName: unidade_gestora
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: ente_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: ente(id)
+                    foreignKeyName: fk_ug_ente
+              - column:
+                  name: codigo
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: nome
+                  type: varchar(150)
+                  constraints: { nullable: false }
+        - addUniqueConstraint:
+            tableName: unidade_gestora
+            columnNames: ente_id, codigo
+            constraintName: uq_ug_ente_codigo
+
+        - addColumn:
+            tableName: bem_patrimonial
+            columns:
+              - column:
+                  name: unidade_gestora_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: unidade_gestora(id)
+                    foreignKeyName: fk_bem_ug
+              - column:
+                  name: conta_pcasp
+                  type: varchar(20)
+              - column:
+                  name: tipo_incorporacao
+                  type: varchar(30)
+              - column:
+                  name: data_aquisicao
+                  type: date
+              - column:
+                  name: numero_empenho
+                  type: varchar(50)
+              - column:
+                  name: nota_fiscal
+                  type: varchar(50)
+              - column:
+                  name: processo_administrativo
+                  type: varchar(100)
+              - column:
+                  name: estado_conservacao
+                  type: varchar(20)
+              - column:
+                  name: classificacao_inservibilidade
+                  type: varchar(30)
+              - column:
+                  name: depreciavel
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints: { nullable: false }
+
+        - addColumn:
+            tableName: transferencia_bem
+            columns:
+              - column:
+                  name: motivo
+                  type: varchar(255)
+              - column:
+                  name: situacao
+                  type: varchar(20)
+                  defaultValue: RECEBIDA
+                  constraints: { nullable: false }
+
+        - addColumn:
+            tableName: baixa_bem
+            columns:
+              - column:
+                  name: modalidade
+                  type: varchar(30)
+              - column:
+                  name: processo_administrativo
+                  type: varchar(100)
+              - column:
+                  name: laudo_ata
+                  type: varchar(255)
+              - column:
+                  name: valor_contabil_baixado
+                  type: numeric(15,2)
+
+        - createTable:
+            tableName: termo_responsabilidade
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_termo_bem
+              - column:
+                  name: guardiao_user_id
+                  type: varchar(36)
+                  constraints:
+                    nullable: false
+                    references: auth_user(id)
+                    foreignKeyName: fk_termo_guardiao
+              - column:
+                  name: data_emissao
+                  type: date
+                  constraints: { nullable: false }
+              - column:
+                  name: situacao
+                  type: varchar(20)
+                  defaultValue: VIGENTE
+                  constraints: { nullable: false }
+              - column:
+                  name: data_encerramento
+                  type: date
+        - createIndex:
+            tableName: termo_responsabilidade
+            indexName: idx_termo_bem_id
+            columns:
+              - column:
+                  name: bem_id
+
+        - createTable:
+            tableName: inventario_anual
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: unidade_gestora_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: unidade_gestora(id)
+                    foreignKeyName: fk_inventario_ug
+              - column:
+                  name: exercicio
+                  type: integer
+                  constraints: { nullable: false }
+              - column:
+                  name: numero_portaria
+                  type: varchar(50)
+                  constraints: { nullable: false }
+              - column:
+                  name: situacao
+                  type: varchar(20)
+                  defaultValue: ABERTO
+                  constraints: { nullable: false }
+              - column:
+                  name: data_inicio
+                  type: date
+                  constraints: { nullable: false }
+              - column:
+                  name: data_encerramento
+                  type: date
+        - addUniqueConstraint:
+            tableName: inventario_anual
+            columnNames: unidade_gestora_id, exercicio
+            constraintName: uq_inventario_ug_exercicio
+
+        - createTable:
+            tableName: inventario_item
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: inventario_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: inventario_anual(id)
+                    foreignKeyName: fk_item_inventario
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints: { nullable: false }
+              - column:
+                  name: resultado
+                  type: varchar(20)
+                  constraints: { nullable: false }
+              - column:
+                  name: observacao
+                  type: varchar(500)
+        - addUniqueConstraint:
+            tableName: inventario_item
+            columnNames: inventario_id, bem_id
+            constraintName: uq_item_inventario_bem
