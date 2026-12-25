@@ -16,7 +16,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/grupos")
-class GrupoController {
+public class GrupoController {
 
     private static final String OP = "T(br.com.gmontinny.application.identity.AccountService.Operation)";
 

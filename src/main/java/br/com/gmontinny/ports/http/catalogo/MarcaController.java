@@ -18,7 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/marcas")
-class MarcaController {
+public class MarcaController {
 
     private final CatalogoService service;
 

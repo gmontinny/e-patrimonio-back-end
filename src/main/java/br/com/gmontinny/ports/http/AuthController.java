@@ -12,7 +12,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/auth")
-class AuthController {
+public class AuthController {
 
     private final AuthService auth;
 

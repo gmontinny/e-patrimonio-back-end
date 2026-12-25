@@ -18,7 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/setores")
-class SetorController {
+public class SetorController {
 
     private final CatalogoService service;
 

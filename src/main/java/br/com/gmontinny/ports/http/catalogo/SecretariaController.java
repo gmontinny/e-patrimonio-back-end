@@ -16,7 +16,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/secretarias")
-class SecretariaController {
+public class SecretariaController {
 
     private final CatalogoService service;
 

@@ -16,7 +16,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/locais")
-class LocalController {
+public class LocalController {
 
     private final CatalogoService service;
 

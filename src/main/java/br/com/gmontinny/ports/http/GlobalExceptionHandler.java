@@ -17,7 +17,7 @@ import java.net.URI;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
-class GlobalExceptionHandler {
+public class GlobalExceptionHandler {
 
     @ExceptionHandler(AuthService.InvalidCredentials.class)
     ProblemDetail invalidCredentials() {

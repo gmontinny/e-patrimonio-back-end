@@ -17,7 +17,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1")
-class AccountController {
+public class AccountController {
 
     private final AccountService accounts;
 

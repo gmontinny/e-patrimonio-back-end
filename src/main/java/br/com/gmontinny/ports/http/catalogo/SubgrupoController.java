@@ -18,7 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 
 @RestController
 @RequestMapping("/api/v1/catalogo/subgrupos")
-class SubgrupoController {
+public class SubgrupoController {
 
     private static final String SVC = "@accountService";
     private static final String OP = "T(br.com.gmontinny.application.identity.AccountService.Operation)";
