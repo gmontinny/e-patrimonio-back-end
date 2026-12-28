@@ -14,6 +14,7 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Cache / sessão | Redis 7.4 + Spring Cache Abstraction |
 | Segurança | Spring Security + JWT (HMAC-SHA256) + Refresh Token |
 | Secrets | HashiCorp Vault 1.17 |
+| Relatórios Oficiais | JasperReports 7.1.1 (PDF + XLSX) + ECJ 3.47.0 (Java 25, sem SQL nos `.jrxml` — `JRBeanCollectionDataSource`) |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
 | Mapeamento | Mapeamento manual (Request/Response DTOs nos controllers) |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
@@ -39,18 +40,22 @@ br.com.gmontinny
 │   ├── catalogo/         # CatalogoService, CatalogoStore
 │   ├── identity/         # AuthService, AccountService, IdentityStore
 │   ├── patrimonio/       # PatrimonioService, PatrimonioStore
-│   └── integracao/       # ExportadorTcePort, IntegracaoStore, IntegracaoTceService
+│   ├── integracao/       # ExportadorTcePort, IntegracaoStore, IntegracaoTceService
+│   └── relatorio/        # RelatorioService, RelatorioDtos, RelatorioRendererPort, FormatoRelatorio
 ├── infrastructure/
 │   ├── persistence/      # JPA entities, JpaIdentityStore, JpaCatalogoStore, JpaPatrimonioStore, JpaIntegracaoStore
 │   ├── audit/            # AuditEvent (MongoDB), AuditAspect (AOP), @Auditable, AuditWriter
 │   ├── integracao/       # TceExporterRegistry, NacionalMcaspExporter, AplicMtExporter (+ XSD validator)
-│   └── config/           # SecurityConfiguration, MongoConfig, RedisConfig, JpaTransactionConfig
+│   ├── relatorio/        # JasperRelatorioRenderer (compilação + cache JR7, estilo-mt.jrtx, PDF/XLSX)
+│   └── config/           # SecurityConfiguration, MongoConfig, RedisConfig, JpaTransactionConfig, OpenApiConfig
 └── ports/
     └── http/
         ├── catalogo/     # Controllers + DTOs do catálogo (9 controllers)
         ├── patrimonio/   # BemPatrimonialController, TransferenciaController, BaixaController,
         │                #   DepreciacaoController, EnteController, InventarioController,
         │                #   TermoResponsabilidadeController
+        ├── integracao/   # IntegracaoTceController
+        ├── relatorio/    # RelatorioController (/api/v1/relatorios)
         └── identity/     # AuthController, AccountController, GlobalExceptionHandler
 ```
 
@@ -133,7 +138,7 @@ python scripts/import_catalogo_dados_abertos.py --grupos 70,71,23 --uf MT --forn
 
 ## Primeiro Acesso — Usuário Administrador
 
-O banco sobe com um usuário administrador pré-cadastrado via Liquibase (changesets `auth-seed-1`, `auth-seed-2` e `auth-seed-3`, contexto `!test`).
+O banco sobe com um usuário administrador pré-cadastrado via Liquibase (changesets `auth-seed-1` a `auth-seed-4`, contexto `!test`).
 
 | Campo | Valor |
 |---|---|
@@ -142,7 +147,7 @@ O banco sobe com um usuário administrador pré-cadastrado via Liquibase (change
 | Email | `admin@epatrimonio.local` |
 | ID | `00000000-0000-0000-0000-000000000001` |
 
-O admin possui permissão total (`inserir + consultar + alterar + excluir`) em todos os 7 recursos: `accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`.
+O admin possui permissão total (`inserir + consultar + alterar + excluir`) em todos os 8 recursos: `accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`, `relatorios`.
 
 > **Troque a senha imediatamente após o primeiro login:**
 > `PUT /api/v1/accounts/00000000-0000-0000-0000-000000000001/password`
@@ -258,7 +263,7 @@ Após subir a aplicação:
 http://localhost:8080/swagger-ui.html
 ```
 
-A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **58 paths** em 6 seletores no dropdown **Select a definition**:
+A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **65 paths** em 7 seletores no dropdown **Select a definition**:
 
 - **0. Todos os Endpoints** (visão completa padrão — `/api/v1/**`)
 - **1. Autenticação** (`/api/v1/auth/**`)
@@ -266,8 +271,9 @@ A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **58 paths** em 6 selet
 - **3. Catálogo** (`/api/v1/catalogo/**`)
 - **4. Patrimônio** (`/api/v1/patrimonio/**`)
 - **5. Integração TCE** (`/api/v1/integracao/tce/**`)
+- **6. Relatórios Oficiais** (`/api/v1/relatorios/**`)
 
-Todos os 19 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Schema` (com descrições, valores permitidos e exemplos reais para *Try it out*) e respostas padronizadas (`200`/`201`/`204` + erros `ProblemDetail` RFC 9457 `401`, `403`, `404`, `409`, `422` e `429` com `Retry-After`). Os endpoints públicos (`/api/v1/auth/login` e `/api/v1/auth/refresh`) são marcados sem exigência de Bearer token.
+Todos os 20 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Schema` (com descrições, valores permitidos e exemplos reais para *Try it out*) e respostas padronizadas (`200`/`201`/`204` + erros `ProblemDetail` RFC 9457 `401`, `403`, `404`, `409`, `422` e `429` com `Retry-After`). Os endpoints públicos (`/api/v1/auth/login` e `/api/v1/auth/refresh`) são marcados sem exigência de Bearer token.
 
 ### Autenticação
 
@@ -377,6 +383,22 @@ Todas as respostas seguem **HATEOAS nível 3** com `_links`.
 
 ---
 
+### Relatórios Oficiais (JasperReports 7.1.1 — PDF e XLSX)
+
+Todos os endpoints exigem permissão `relatorios:consultar`, aceitam `?formato=PDF|XLSX` e `?download=false|true`, emitem o cabeçalho `X-Report-Verification-Code` (hash SHA-256 de 12 caracteres impresso no rodapé) e são auditados no MongoDB (`EMITIR_RELATORIO`). Os 11 templates `.jrxml` em `src/main/resources/reports/` não contêm SQL — são preenchidos exclusivamente via `JRBeanCollectionDataSource` a partir de coleções JavaBeans montadas pelo `RelatorioService`, com identidade visual do Governo de Mato Grosso (`estilo-mt.jrtx` + `brasao.png`).
+
+| Método | Path | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/relatorios/patrimonio/{tipo}` | Bens patrimoniais (`analitico`, `sintetico` ou `simplificado`) com filtros de UG, secretaria, setor, local, situação e conta PCASP |
+| `GET` | `/api/v1/relatorios/transferencias/{tipo}` | Movimentações patrimoniais (`analitico` ou `sintetico`) por período, bem ou local |
+| `GET` | `/api/v1/relatorios/transferencias/{transferenciaId}/termo` | Termo formal de transferência com origem, destino, geolocalização e campos de assinatura |
+| `GET` | `/api/v1/relatorios/baixas/{tipo}` | Bens baixados (`analitico` ou `sintetico`) por período e modalidade legal |
+| `GET` | `/api/v1/relatorios/bens/{bemId}/termo-responsabilidade` | Termo de Responsabilidade e Guarda (Decreto MT nº 194/2015) com assinaturas |
+| `GET` | `/api/v1/relatorios/depreciacao/pcasp` | Demonstrativo contábil de depreciação agrupado por conta PCASP (FIPLAN / APLIC) |
+| `GET` | `/api/v1/relatorios/inventarios/{inventarioId}/conclusivo` | Relatório conclusivo de inventário anual com indicadores e assinaturas da comissão |
+
+---
+
 ## Build e testes
 
 ```bash
@@ -433,6 +455,7 @@ docker compose up -d --build app
 | 10 | Homologação nacional com Testcontainers (PostGIS + MongoDB) — 69 testes, 0 falhas | ✅ |
 | 11 | Saneamento técnico: usuarioId UUID, blacklist logout, auditoria sem senhas, download TCE, 401/403/CORS | ✅ |
 | 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos (classe + construtor), seed admin | ✅ |
+| 13 | Módulo de Relatórios Oficiais: JasperReports 7.1.1 (PDF/XLSX, 11 templates JR7 sem SQL via `JRBeanCollectionDataSource`, layout Governo de MT, `6-relatorios`, 81 testes) | ✅ |
 
 ---
 

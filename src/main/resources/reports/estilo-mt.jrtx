@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperTemplate>
+    <style name="BaseText" fontName="DejaVu Sans" fontSize="8.5" forecolor="#231F20" vTextAlign="Middle"/>
+
+    <style name="ColHeader" style="BaseText" mode="Opaque" backcolor="#1B3281" forecolor="#FFFFFF" fontSize="8.0" bold="true" hTextAlign="Left" vTextAlign="Middle">
+        <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2">
+            <pen lineWidth="0.5" lineColor="#1B3281"/>
+        </box>
+    </style>
+    <style name="ColHeaderRight" style="ColHeader" hTextAlign="Right"/>
+    <style name="ColHeaderCenter" style="ColHeader" hTextAlign="Center"/>
+
+    <style name="DetailBase" style="BaseText" fontSize="7.5" vTextAlign="Middle">
+        <box leftPadding="4" rightPadding="4" topPadding="2" bottomPadding="2">
+            <bottomPen lineWidth="0.25" lineColor="#D9DEE8"/>
+        </box>
+    </style>
+
+    <style name="SummaryCell" style="BaseText" mode="Opaque" backcolor="#E8EDF7" forecolor="#1B3281" fontSize="8.5" bold="true" vTextAlign="Middle">
+        <box leftPadding="4" rightPadding="4" topPadding="3" bottomPadding="3">
+            <topPen lineWidth="1.0" lineColor="#1B3281"/>
+            <bottomPen lineWidth="1.0" lineColor="#1B3281"/>
+        </box>
+    </style>
+    <style name="SummaryCellRight" style="SummaryCell" hTextAlign="Right"/>
+    <style name="SummaryCellCenter" style="SummaryCell" hTextAlign="Center"/>
+
+    <style name="SectionBar" style="BaseText" mode="Opaque" backcolor="#F4F6FA" forecolor="#1B3281" fontSize="9.0" bold="true" vTextAlign="Middle">
+        <box leftPadding="6" rightPadding="6" topPadding="3" bottomPadding="3">
+            <leftPen lineWidth="3.0" lineColor="#F2C200"/>
+            <bottomPen lineWidth="0.5" lineColor="#D9DEE8"/>
+        </box>
+    </style>
+
+    <style name="CardBox" style="BaseText" mode="Opaque" backcolor="#F4F6FA" vTextAlign="Middle">
+        <box leftPadding="6" rightPadding="6" topPadding="3" bottomPadding="3">
+            <pen lineWidth="0.5" lineColor="#D9DEE8"/>
+        </box>
+    </style>
+
+    <style name="CardLabel" style="BaseText" fontSize="7.0" bold="true" forecolor="#5C667A"/>
+    <style name="CardValue" style="BaseText" fontSize="8.5" bold="true" forecolor="#231F20"/>
+    <style name="FooterText" style="BaseText" fontSize="6.8" forecolor="#5C667A"/>
+</jasperTemplate>

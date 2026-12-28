@@ -118,6 +118,16 @@ public class OpenApiConfig {
                 .build();
     }
 
+    @Bean
+    public GroupedOpenApi relatoriosGroup() {
+        return GroupedOpenApi.builder()
+                .group("6-relatorios")
+                .displayName("6. Relatórios Oficiais")
+                .pathsToMatch("/api/v1/relatorios/**")
+                .addOpenApiCustomizer(globalResponsesCustomizer())
+                .build();
+    }
+
     private OpenApiCustomizer globalResponsesCustomizer() {
         return openApi -> {
             if (openApi.getComponents() == null) {

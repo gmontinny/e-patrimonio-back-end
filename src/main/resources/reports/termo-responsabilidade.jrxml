@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="termo-responsabilidade" language="java" pageWidth="595" pageHeight="842" columnWidth="535" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
+    <parameter name="BRASAO_IMG" class="java.awt.Image"/>
+    <parameter name="ENTE_NOME" class="java.lang.String"/>
+    <parameter name="UG_NOME" class="java.lang.String"/>
+    <parameter name="SECRETARIA_NOME" class="java.lang.String"/>
+    <parameter name="TITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="SUBTITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="FILTROS_RESUMO" class="java.lang.String"/>
+    <parameter name="USUARIO_EMISSOR" class="java.lang.String"/>
+    <parameter name="DATA_HORA_EMISSAO" class="java.lang.String"/>
+    <parameter name="CODIGO_VERIFICACAO" class="java.lang.String"/>
+
+    <field name="bemId" class="java.lang.String"/>
+    <field name="serial" class="java.lang.String"/>
+    <field name="material" class="java.lang.String"/>
+    <field name="marcaModelo" class="java.lang.String"/>
+    <field name="local" class="java.lang.String"/>
+    <field name="setor" class="java.lang.String"/>
+    <field name="secretaria" class="java.lang.String"/>
+    <field name="estadoConservacao" class="java.lang.String"/>
+    <field name="valorContabil" class="java.math.BigDecimal"/>
+    <field name="guardiaoNome" class="java.lang.String"/>
+    <field name="guardiaoCpf" class="java.lang.String"/>
+    <field name="dataEmissao" class="java.lang.String"/>
+    <field name="situacaoTermo" class="java.lang.String"/>
+
+    <pageHeader height="90">
+        <element kind="rectangle" x="0" y="0" width="535" height="52" backcolor="#1B3281" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="image" x="8" y="4" width="44" height="44" scaleImage="RetainShape" onErrorType="Blank">
+            <expression><![CDATA[$P{BRASAO_IMG}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="5" width="467" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#FFFFFF" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{ENTE_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="21" width="467" height="14" fontName="DejaVu Sans" fontSize="8.2" forecolor="#E8EDF7" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{UG_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="35" width="467" height="13" fontName="DejaVu Sans" fontSize="7.5" forecolor="#D9DEE8" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SECRETARIA_NOME}]]></expression>
+        </element>
+        <element kind="rectangle" x="0" y="52" width="535" height="3" backcolor="#F2C200" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="textField" x="0" y="58" width="535" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#1B3281" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{TITULO_RELATORIO}]]></expression>
+        </element>
+        <element kind="textField" x="0" y="74" width="535" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#5C667A" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SUBTITULO_RELATORIO}]]></expression>
+        </element>
+    </pageHeader>
+
+    <detail>
+        <band height="540" splitType="Stretch">
+            <element kind="staticText" style="SectionBar" x="0" y="8" width="535" height="22">
+                <text><![CDATA[1. IDENTIFICAÇÃO DO GUARDIÃO / RESPONSÁVEL]]></text>
+            </element>
+
+            <element kind="staticText" style="CardLabel" x="4" y="38" width="230" height="12"><text><![CDATA[SERVIDOR RESPONSÁVEL (GUARDIÃO)]]></text></element>
+            <element kind="textField" style="CardValue" x="4" y="50" width="230" height="16" blankWhenNull="true">
+                <expression><![CDATA[$F{guardiaoNome}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="245" y="38" width="100" height="12"><text><![CDATA[CPF]]></text></element>
+            <element kind="textField" style="CardValue" x="245" y="50" width="100" height="16" blankWhenNull="true">
+                <expression><![CDATA[$F{guardiaoCpf}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="355" y="38" width="85" height="12"><text><![CDATA[EMISSÃO]]></text></element>
+            <element kind="textField" style="CardValue" x="355" y="50" width="85" height="16" blankWhenNull="true">
+                <expression><![CDATA[$F{dataEmissao}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="445" y="38" width="90" height="12"><text><![CDATA[SITUAÇÃO TERMO]]></text></element>
+            <element kind="textField" style="CardValue" x="445" y="50" width="90" height="16" blankWhenNull="true">
+                <expression><![CDATA[$F{situacaoTermo}]]></expression>
+            </element>
+
+            <element kind="staticText" style="SectionBar" x="0" y="80" width="535" height="22">
+                <text><![CDATA[2. ESPECIFICAÇÃO E LOCALIZAÇÃO DO BEM PATRIMONIAL]]></text>
+            </element>
+
+            <element kind="staticText" style="CardLabel" x="4" y="110" width="125" height="12"><text><![CDATA[TOMBAMENTO]]></text></element>
+            <element kind="textField" style="CardBox" x="0" y="124" width="130" height="22" blankWhenNull="true">
+                <expression><![CDATA[$F{bemId}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="140" y="110" width="130" height="12"><text><![CDATA[Nº DE SÉRIE]]></text></element>
+            <element kind="textField" style="CardBox" x="136" y="124" width="135" height="22" blankWhenNull="true">
+                <expression><![CDATA[$F{serial}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="281" y="110" width="125" height="12"><text><![CDATA[CONSERVAÇÃO]]></text></element>
+            <element kind="textField" style="CardBox" x="277" y="124" width="128" height="22" blankWhenNull="true">
+                <expression><![CDATA[$F{estadoConservacao}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="415" y="110" width="120" height="12"><text><![CDATA[VALOR CONTÁBIL]]></text></element>
+            <element kind="textField" style="CardBox" x="411" y="124" width="124" height="22" hTextAlign="Right" pattern="¤ #,##0.00" blankWhenNull="true">
+                <expression><![CDATA[$F{valorContabil}]]></expression>
+            </element>
+
+            <element kind="staticText" style="CardLabel" x="4" y="156" width="265" height="12"><text><![CDATA[DESCRIÇÃO DO MATERIAL]]></text></element>
+            <element kind="textField" style="CardBox" x="0" y="170" width="270" height="26" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{material}]]></expression>
+            </element>
+            <element kind="staticText" style="CardLabel" x="281" y="156" width="254" height="12"><text><![CDATA[MARCA / MODELO]]></text></element>
+            <element kind="textField" style="CardBox" x="277" y="170" width="258" height="26" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{marcaModelo}]]></expression>
+            </element>
+
+            <element kind="staticText" style="CardLabel" x="4" y="206" width="531" height="12"><text><![CDATA[UNIDADE DE LOTAÇÃO (SECRETARIA / SETOR / LOCAL)]]></text></element>
+            <element kind="textField" style="CardBox" x="0" y="220" width="535" height="26" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{secretaria} + "  /  " + $F{setor} + "  /  " + $F{local}]]></expression>
+            </element>
+
+            <element kind="staticText" style="SectionBar" x="0" y="262" width="535" height="22">
+                <text><![CDATA[3. COMPROMISSO E RESPONSABILIDADE LEGAL]]></text>
+            </element>
+
+            <element kind="staticText" style="BaseText" x="0" y="294" width="535" height="110" fontSize="8.3">
+                <text><![CDATA[Declaro haver recebido o bem patrimonial permanente acima discriminado, em perfeito estado de conferência conforme especificação, assumindo integral responsabilidade pela sua guarda, conservação, zelo e adequada utilização exclusivamente para fins institucionais, em conformidade com o Decreto Estadual de Mato Grosso nº 194/2015 e demais normas de controle patrimonial aplicáveis.
+
+Comprometo-me a comunicar imediatamente ao Setor de Patrimônio qualquer movimentação, transferência, necessidade de manutenção, avaria, sinistro ou extravio, bem como a devolvê-lo quando solicitado ou por ocasião de exoneração, remoção ou encerramento de vínculo funcional.]]></text>
+            </element>
+
+            <element kind="line" x="15" y="475" width="225" height="1" forecolor="#231F20">
+                <pen lineWidth="0.75" lineColor="#231F20"/>
+            </element>
+            <element kind="textField" style="BaseText" x="15" y="480" width="225" height="32" hTextAlign="Center" fontSize="7.8" blankWhenNull="true">
+                <expression><![CDATA[$F{guardiaoNome} + "\nCPF: " + $F{guardiaoCpf} + "\nServidor Guardião / Responsável"]]></expression>
+            </element>
+
+            <element kind="line" x="295" y="475" width="225" height="1" forecolor="#231F20">
+                <pen lineWidth="0.75" lineColor="#231F20"/>
+            </element>
+            <element kind="staticText" style="BaseText" x="295" y="480" width="225" height="32" hTextAlign="Center" fontSize="7.8">
+                <text><![CDATA[Setor de Controle Patrimonial
+Carimbo e Assinatura
+Data: ____/____/________]]></text>
+            </element>
+        </band>
+    </detail>
+
+    <pageFooter height="34">
+        <element kind="line" x="0" y="1" width="535" height="1" forecolor="#1B3281">
+            <pen lineWidth="0.75" lineColor="#1B3281"/>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="5" width="420" height="12" blankWhenNull="true">
+            <expression><![CDATA["Emitido por: " + $P{USUARIO_EMISSOR} + "  |  Em: " + $P{DATA_HORA_EMISSAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="18" width="420" height="12" blankWhenNull="true">
+            <expression><![CDATA["Filtros: " + $P{FILTROS_RESUMO} + "  |  Cód: " + $P{CODIGO_VERIFICACAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="425" y="10" width="70" height="14" hTextAlign="Right">
+            <expression><![CDATA["Página " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="495" y="10" width="40" height="14" evaluationTime="Report" hTextAlign="Left">
+            <expression><![CDATA[" de " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+    </pageFooter>
+</jasperReport>

@@ -41,6 +41,7 @@ Realizar a migração do sistema legado **Patrimônio**, localizado em `C:\proje
 | **Spring AOP + Events** | Interceptação desacoplada de operações e captura de eventos para gravação de auditoria no MongoDB. |
 | **Rate Limiting** | Proteção dos endpoints contra abuso e sobrecarga (integrado ao Redis, ex.: Bucket4j). |
 | **Swagger / OpenAPI 3** | Documentação interativa dos endpoints, schemas, autenticação e respostas de erro (Springdoc). |
+| **JasperReports 7.x (`7.1.1+`)** | Geração de relatórios oficiais em **PDF** e **XLSX** (`jasperreports`, `jasperreports-pdf`, `jasperreports-jdt`, `jasperreports-fonts`, `jasperreports-excel-poi`) com layout institucional elegante do Governo de MT, compatível com Java 25 e Jakarta EE. |
 | **HashiCorp Vault** | Cofre de segredos e criptografia de informações sensíveis e variáveis de ambiente. |
 | **Docker & Docker Compose** | Empacotamento da aplicação e orquestração local/homologação de toda a stack. |
 
@@ -145,6 +146,19 @@ As regras de prestação de contas aos Tribunais de Contas Estaduais (ex.: **APL
   - Geração dos arquivos XML/ZIP conforme o leiaute oficial do exercício do **TCE-MT**.
   - **Validação obrigatória contra os XSDs oficiais** do APLIC antes de liberar o pacote para download/transmissão.
   - Controle de protocolo e geração de remessas retificadoras vinculadas à remessa original.
+
+### 4.13 Relatórios Oficiais (JasperReports 7.x + Java 25 + Layout Governo de MT)
+Para atender auditorias públicas (CGE/TCE) e substituir os 7 relatórios `.jrxml` legados (`C:\projeto-eclipse\patrimonio\src\main\webapp\WEB-INF\reports\`) com padrão institucional elevado:
+- **Compatibilidade Obrigatória com Java 25, Spring Boot 4.x e Docker:**
+  - Utilizar exclusivamente **JasperReports 7.x (`7.1.1+`)** — **nunca 6.x** — declarando os módulos separados da v7: `jasperreports`, `jasperreports-pdf`, `jasperreports-jdt`, `jasperreports-fonts` e `jasperreports-excel-poi`.
+  - Fixar `org.eclipse.jdt:ecj` compatível com **Java 25 (class file 69)** e manter `.jrxml` com expressões simples sobre DTOs planos (`JRBeanCollectionDataSource`), **nunca** consultas SQL diretas dentro do `.jrxml` (preservando DDD e testabilidade).
+  - Manter `com.fasterxml.jackson.dataformat:jackson-dataformat-xml` (Jackson 2) para o parser XML interno do Jasper 7 conviver sem conflito com o Jackson 3 (`tools.jackson.*`) do Spring Boot 4.x.
+  - Recriar os templates já no schema XML do **JasperReports 7.x** (os `.jrxml` 6.x do legado servem apenas como referência de colunas/agrupamentos), utilizando compilação com cache em memória (ou pré-compilação `.jasper` no build).
+  - No `Dockerfile` (JRE 25), garantir `fontconfig` + pacote de fontes TrueType (ex.: `DejaVu` / `Liberation`, além de `jasperreports-fonts`) e `-Djava.awt.headless=true` para evitar falhas AWT/Font em Linux.
+- **Identidade Visual Institucional (Governo do Estado de Mato Grosso):**
+  - Cabeçalho compartilhado elegante contendo o **Brasão Oficial de MT** (`brasao.png`), identificação do `Ente` → `Unidade Gestora` → `Secretaria`, faixa principal em **Azul Institucional MT (`#1B3281`)**, friso de destaque em **Dourado MT (`#F2C200`)**, linhas zebradas suaves (`#F4F6FA`), grafite `#231F20` e destaques semânticos (`#008B47` / `#C62828`).
+  - Rodapé auditável obrigatório: usuário emissor (extraído do JWT), data/hora de emissão, resumo dos filtros aplicados, código/hash de emissão e paginação **`Página X de Y`**.
+- **Formatos e Segurança:** Suporte a `?formato=PDF` (padrão) e `?formato=XLSX`, cabeçalho `Content-Disposition` (`inline` para visualização ou `attachment` para download), `@PreAuthorize` no recurso `relatorios` e auditoria `@Auditable` no MongoDB.
 
 ---
 
@@ -566,6 +580,27 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 - `src/main/resources/db/changelog/seed/catalogo-fornecedores-dev.sql` (`catalogo-seed-fornecedores-dev`, `context: "dev"`, `dbms: postgresql`): amostra de 30 fornecedores PJ ativos (SICAF/MT) carregada apenas em `dev`.
 - Isolamento de testes: `spring.liquibase.contexts=test` configurado em `build.gradle` e nos testes `@SpringBootTest` para pular seeds durante a suíte automatizada.
 
+### Fase 13 — Módulo de Relatórios Oficiais (JasperReports 7.x + Java 25 + Layout Governo de MT) ✅
+**Objetivo:** Implementar o módulo oficial de emissão de relatórios em PDF e XLSX no Back-End usando **JasperReports 7.x** totalmente compatível com **Java 25 + Spring Boot 4.x + Docker**, com layout institucional elegante do Governo do Estado de Mato Grosso e **zero SQL nos templates** (100% preenchidos via coleções JavaBeans / `JRBeanCollectionDataSource`).
+
+- **Entregas realizadas:**
+  1. **Dependências, Fontes e Docker (Java 25 Ready):**
+     - `build.gradle`: adicionados `net.sf.jasperreports:jasperreports:7.1.1`, `jasperreports-pdf`, `jasperreports-jdt`, `jasperreports-fonts`, `jasperreports-excel-poi`, `org.eclipse.jdt:ecj:3.47.0` e repositório `jaspersoft/third-party-ce-artifacts` (para `openpdf`), sem qualquer downgrade de Java 25 ou Spring Boot 4.2.1.
+     - `Dockerfile` (estágio JRE 25): instalação de `fontconfig`, `fonts-dejavu-core` e `fonts-liberation`, `fc-cache -f` e `-Djava.awt.headless=true` no `ENTRYPOINT`.
+     - Brasão institucional de MT gerado em `src/main/resources/reports/assets/brasao.png`.
+  2. **Arquitetura DDD e Motor Jasper (`relatorio`):**
+     - `application/relatorio/`: `FormatoRelatorio`, `RelatorioGerado`, `RelatorioRendererPort`, `RelatorioDtos` (9 JavaBeans planos: `PatrimonioRow`, `PatrimonioSinteticoRow`, `TransferenciaRow`, `TransferenciaSinteticoRow`, `BaixaRow`, `BaixaSinteticoRow`, `TermoResponsabilidadeRow`, `DepreciacaoPcaspRow`, `InventarioItemRow`) e `RelatorioService` (consolida dados exclusivamente via stores DDD — sem queries SQL nos `.jrxml` — gera código de verificação SHA-256 de 12 caracteres e audita todas as emissões via `@Auditable`).
+     - `infrastructure/relatorio/JasperRelatorioRenderer.java`: compila e mantém em cache concorrente (`ConcurrentHashMap<String, JasperReport>`) os templates `.jrxml` 7.x, carrega `estilo-mt.jrtx` via `JRXmlTemplateLoader` (`JRParameter.REPORT_TEMPLATES`), injeta `BRASAO_IMG` e `Locale("pt", "BR")`, preenche via `JRBeanCollectionDataSource` e exporta via `JRPdfExporter` (PDF) e `JRXlsxExporter` (XLSX).
+  3. **Folha de Estilos e 11 Templates JasperReports 7.x (`src/main/resources/reports/`):**
+     - `estilo-mt.jrtx` com paleta institucional MT (`#1B3281`, `#F2C200`, `#F4F6FA`, `#E8EDF7`, `#231F20`, `#008B47`, `#C62828`) e fonte `DejaVu Sans`.
+     - Todos os 11 templates em sintaxe JR7 (`<element kind="...">`, `whenNoDataType="AllSectionsNoDetail"`, cabeçalho com brasão/Ente/UG/Secretaria e rodapé auditável com emissor, data/hora, filtros, código de verificação e `Página X de Y`):
+       `patrimonio-analitico.jrxml`, `patrimonio-sintetico.jrxml`, `patrimonio-simplificado.jrxml`, `transferencia-analitico.jrxml`, `transferencia-sintetico.jrxml`, `termo-transferencia.jrxml`, `baixa-analitico.jrxml`, `baixa-sintetico.jrxml`, `termo-responsabilidade.jrxml`, `depreciacao-pcasp.jrxml`, `inventario-conclusivo.jrxml`.
+  4. **Endpoints REST, Segurança, Auditoria e Swagger (`6-relatorios`):**
+     - `ports/http/relatorio/RelatorioController.java` em `/api/v1/relatorios` com os 7 endpoints oficiais (`?formato=PDF|XLSX`, `?download=false|true`, cabeçalho `X-Report-Verification-Code`), protegidos por `@PreAuthorize` no recurso `relatorios` (Liquibase `auth-seed-4` concedendo acesso ao `ADMIN`) e documentados no grupo `6-relatorios` (**"6. Relatórios Oficiais"**) em `OpenApiConfig`.
+  5. **Testes Automatizados e Validação em Docker JRE 25:**
+     - `RelatorioJasperTests` validando a compilação e renderização PDF (`%PDF-`) e XLSX (`PK`) dos 11 templates no JDK 25 com dados preenchidos e listas vazias (sem NPE).
+     - **Checkpoint:** **81 testes, 0 falhas**; imagem Docker JRE 25 reconstruída e emissão real de PDF e XLSX validada ponta a ponta via HTTP autenticado.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)
@@ -583,4 +618,5 @@ Antes de considerar qualquer endpoint concluído, o agente deve verificar:
 - [ ] Para endpoints de **depreciação**, garante idempotência por competência, respeita valor residual (incluindo fechamento exato na última parcela) e impede depreciação de bens baixados ou não depreciáveis?
 - [ ] Para endpoints **georreferenciados** (alocação/transferência), valida coordenadas (`SRID 4326`), utiliza PostGIS nativo (`geometry` + `GIST`) e preserva o histórico de movimentação espacial?
 - [ ] Para endpoints de **conformidade pública / TCE** (Multi-Ente, Termos, Inventário, APLIC/MCASP), mantém o domínio agnóstico de UF, usa De-Para parametrizável e valida remessas (pré-validação + XSD quando aplicável)?
+- [ ] Para endpoints de **relatórios (JasperReports 7.x)**, utiliza templates v7 com layout institucional do Governo de MT (`JRBeanCollectionDataSource`), gera PDF/XLSX válido no JDK 25 e no container Docker (headless + fontes) e audita a emissão no MongoDB?
 - [ ] Mantém **Java 25 + Spring Boot 4.x** sem qualquer downgrade?

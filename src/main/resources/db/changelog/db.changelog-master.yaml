@@ -470,6 +470,32 @@ databaseChangeLog:
                   value: '00000000000'
             where: id = '00000000-0000-0000-0000-000000000001' AND cpf = '0'
 
+  # ==========================================================================
+  # SEED v4 — Recurso `relatorios` + permissão total para o usuário ADMIN
+  # ==========================================================================
+  - changeSet:
+      id: auth-seed-4
+      author: gmontinny
+      context: "!test"
+      changes:
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: relatorios}
+              - column: {name: descricao, value: Emissão de relatórios oficiais (PDF e XLSX)}
+              - column: {name: ordem, valueNumeric: 8}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'relatorios')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+
   - include:
       file: classpath:db/changelog/catalogo.yaml
 

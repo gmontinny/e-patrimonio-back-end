@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="inventario-conclusivo" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" columnWidth="782" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
+    <style name="DetailRow" style="DetailBase">
+        <conditionalStyle mode="Opaque" backcolor="#F4F6FA">
+            <conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+        </conditionalStyle>
+    </style>
+    <style name="DetailRowCenter" style="DetailRow" hTextAlign="Center"/>
+
+    <parameter name="BRASAO_IMG" class="java.awt.Image"/>
+    <parameter name="ENTE_NOME" class="java.lang.String"/>
+    <parameter name="UG_NOME" class="java.lang.String"/>
+    <parameter name="SECRETARIA_NOME" class="java.lang.String"/>
+    <parameter name="TITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="SUBTITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="FILTROS_RESUMO" class="java.lang.String"/>
+    <parameter name="USUARIO_EMISSOR" class="java.lang.String"/>
+    <parameter name="DATA_HORA_EMISSAO" class="java.lang.String"/>
+    <parameter name="CODIGO_VERIFICACAO" class="java.lang.String"/>
+    <parameter name="INV_PORTARIA" class="java.lang.String"/>
+    <parameter name="INV_EXERCICIO" class="java.lang.String"/>
+    <parameter name="INV_SITUACAO" class="java.lang.String"/>
+    <parameter name="INV_PERIODO" class="java.lang.String"/>
+    <parameter name="INV_TOTAL" class="java.lang.Integer"/>
+    <parameter name="INV_ENCONTRADOS" class="java.lang.Integer"/>
+    <parameter name="INV_NAO_LOCALIZADOS" class="java.lang.Integer"/>
+    <parameter name="INV_DIVERGENCIAS" class="java.lang.Integer"/>
+
+    <field name="bemId" class="java.lang.String"/>
+    <field name="material" class="java.lang.String"/>
+    <field name="local" class="java.lang.String"/>
+    <field name="situacaoBem" class="java.lang.String"/>
+    <field name="resultado" class="java.lang.String"/>
+    <field name="observacao" class="java.lang.String"/>
+
+    <pageHeader height="132">
+        <element kind="rectangle" x="0" y="0" width="782" height="52" backcolor="#1B3281" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="image" x="8" y="4" width="44" height="44" scaleImage="RetainShape" onErrorType="Blank">
+            <expression><![CDATA[$P{BRASAO_IMG}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="5" width="714" height="16" fontName="DejaVu Sans" fontSize="11.0" bold="true" forecolor="#FFFFFF" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{ENTE_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="21" width="714" height="14" fontName="DejaVu Sans" fontSize="8.5" forecolor="#E8EDF7" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{UG_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="35" width="714" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#D9DEE8" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SECRETARIA_NOME}]]></expression>
+        </element>
+        <element kind="rectangle" x="0" y="52" width="782" height="3" backcolor="#F2C200" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="textField" x="0" y="58" width="520" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#1B3281" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{TITULO_RELATORIO}]]></expression>
+        </element>
+        <element kind="textField" x="520" y="58" width="262" height="16" fontName="DejaVu Sans" fontSize="8.2" bold="true" forecolor="#1B3281" hTextAlign="Right" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA["Período: " + ($P{INV_PERIODO} != null ? $P{INV_PERIODO} : "-")]]></expression>
+        </element>
+        <element kind="textField" x="0" y="74" width="782" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#5C667A" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SUBTITULO_RELATORIO}]]></expression>
+        </element>
+
+        <!-- Cards Executivos -->
+        <element kind="textField" style="CardBox" x="0" y="92" width="188" height="34" hTextAlign="Center" bold="true" forecolor="#1B3281">
+            <expression><![CDATA["TOTAL CONFERIDO\n" + ($P{INV_TOTAL} != null ? $P{INV_TOTAL} : 0)]]></expression>
+        </element>
+        <element kind="textField" style="CardBox" x="198" y="92" width="188" height="34" hTextAlign="Center" bold="true" forecolor="#008B47">
+            <expression><![CDATA["ENCONTRADOS\n" + ($P{INV_ENCONTRADOS} != null ? $P{INV_ENCONTRADOS} : 0)]]></expression>
+        </element>
+        <element kind="textField" style="CardBox" x="396" y="92" width="188" height="34" hTextAlign="Center" bold="true" forecolor="#C62828">
+            <expression><![CDATA["NÃO LOCALIZADOS\n" + ($P{INV_NAO_LOCALIZADOS} != null ? $P{INV_NAO_LOCALIZADOS} : 0)]]></expression>
+        </element>
+        <element kind="textField" style="CardBox" x="594" y="92" width="188" height="34" hTextAlign="Center" bold="true" forecolor="#1B3281">
+            <expression><![CDATA["DIVERGÊNCIAS / OUTROS\n" + ($P{INV_DIVERGENCIAS} != null ? $P{INV_DIVERGENCIAS} : 0)]]></expression>
+        </element>
+    </pageHeader>
+
+    <columnHeader height="22">
+        <element kind="staticText" style="ColHeader" x="0" y="0" width="85" height="22"><text><![CDATA[Tombamento]]></text></element>
+        <element kind="staticText" style="ColHeader" x="85" y="0" width="175" height="22"><text><![CDATA[Material]]></text></element>
+        <element kind="staticText" style="ColHeader" x="260" y="0" width="145" height="22"><text><![CDATA[Localização]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="405" y="0" width="80" height="22"><text><![CDATA[Situação Bem]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="485" y="0" width="110" height="22"><text><![CDATA[Resultado Conferência]]></text></element>
+        <element kind="staticText" style="ColHeader" x="595" y="0" width="187" height="22"><text><![CDATA[Observação / Ressalva]]></text></element>
+    </columnHeader>
+
+    <detail>
+        <band height="20" splitType="Stretch">
+            <element kind="textField" style="DetailRow" x="0" y="0" width="85" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{bemId}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="85" y="0" width="175" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{material}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="260" y="0" width="145" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{local}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="405" y="0" width="80" height="20" blankWhenNull="true">
+                <expression><![CDATA[$F{situacaoBem}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="485" y="0" width="110" height="20" bold="true" blankWhenNull="true">
+                <expression><![CDATA[$F{resultado}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="595" y="0" width="187" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{observacao}]]></expression>
+            </element>
+        </band>
+    </detail>
+
+    <pageFooter height="34">
+        <element kind="line" x="0" y="1" width="782" height="1" forecolor="#1B3281">
+            <pen lineWidth="0.75" lineColor="#1B3281"/>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="5" width="620" height="12" blankWhenNull="true">
+            <expression><![CDATA["Emitido por: " + $P{USUARIO_EMISSOR} + "   |   Data/Hora: " + $P{DATA_HORA_EMISSAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="18" width="620" height="12" blankWhenNull="true">
+            <expression><![CDATA["Filtros: " + $P{FILTROS_RESUMO} + "   |   Código Verificação: " + $P{CODIGO_VERIFICACAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="640" y="10" width="95" height="14" hTextAlign="Right">
+            <expression><![CDATA["Página " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="735" y="10" width="47" height="14" evaluationTime="Report" hTextAlign="Left">
+            <expression><![CDATA[" de " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+    </pageFooter>
+
+    <summary height="92">
+        <element kind="textField" style="SummaryCell" x="0" y="4" width="782" height="20">
+            <expression><![CDATA["Comissão de Inventário — Portaria: " + ($P{INV_PORTARIA} != null ? $P{INV_PORTARIA} : "-") + "   |   Exercício: " + ($P{INV_EXERCICIO} != null ? $P{INV_EXERCICIO} : "-") + "   |   Situação: " + ($P{INV_SITUACAO} != null ? $P{INV_SITUACAO} : "-")]]></expression>
+        </element>
+
+        <element kind="line" x="10" y="64" width="230" height="1" forecolor="#231F20">
+            <pen lineWidth="0.75" lineColor="#231F20"/>
+        </element>
+        <element kind="staticText" style="BaseText" x="10" y="68" width="230" height="20" hTextAlign="Center" fontSize="7.5">
+            <text><![CDATA[Presidente da Comissão de Inventário]]></text>
+        </element>
+
+        <element kind="line" x="276" y="64" width="230" height="1" forecolor="#231F20">
+            <pen lineWidth="0.75" lineColor="#231F20"/>
+        </element>
+        <element kind="staticText" style="BaseText" x="276" y="68" width="230" height="20" hTextAlign="Center" fontSize="7.5">
+            <text><![CDATA[Membro da Comissão de Inventário]]></text>
+        </element>
+
+        <element kind="line" x="542" y="64" width="230" height="1" forecolor="#231F20">
+            <pen lineWidth="0.75" lineColor="#231F20"/>
+        </element>
+        <element kind="staticText" style="BaseText" x="542" y="68" width="230" height="20" hTextAlign="Center" fontSize="7.5">
+            <text><![CDATA[Membro da Comissão / Setor de Patrimônio]]></text>
+        </element>
+    </summary>
+</jasperReport>

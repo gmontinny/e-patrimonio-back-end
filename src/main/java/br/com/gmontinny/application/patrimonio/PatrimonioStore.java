@@ -27,18 +27,22 @@ public interface PatrimonioStore {
     void updateTransferencia(Transferencia t, int expectedVersion);
     Optional<Transferencia> findTransferenciaById(Long id);
     List<Transferencia> findTransferenciasByBem(String bemId);
+    List<Transferencia> findAllTransferencias();
 
     void saveBaixa(Baixa baixa);
     boolean existsBaixaByBem(String bemId);
     Optional<Baixa> findBaixaByBem(String bemId);
+    List<Baixa> findAllBaixas();
 
     void saveParametroDepreciacao(ParametroDepreciacao p);
     void updateParametroDepreciacao(ParametroDepreciacao p, int expectedVersion);
     Optional<ParametroDepreciacao> findParametroDepreciacao(String bemId);
+    List<ParametroDepreciacao> findAllParametrosDepreciacao();
     void saveLancamento(LancamentoDepreciacao l);
     boolean existsLancamento(String bemId, String competencia);
     List<LancamentoDepreciacao> findLancamentosByBem(String bemId);
     List<LancamentoDepreciacao> findLancamentosByUgCompetencia(Long ugId, String competencia);
+    List<LancamentoDepreciacao> findAllLancamentosDepreciacao();
 
     List<BemPatrimonial> findBensByUg(Long ugId);
     List<Baixa> findBaixasByUg(Long ugId);
@@ -51,6 +55,7 @@ public interface PatrimonioStore {
     UnidadeGestora saveUnidadeGestora(UnidadeGestora ug);
     Optional<UnidadeGestora> findUnidadeGestora(Long id);
     List<UnidadeGestora> findUnidadesGestorasByEnte(Long enteId);
+    List<UnidadeGestora> findAllUnidadesGestoras();
 
     void saveTermoResponsabilidade(TermoResponsabilidade termo);
     void updateTermoResponsabilidade(TermoResponsabilidade termo, int expectedVersion);

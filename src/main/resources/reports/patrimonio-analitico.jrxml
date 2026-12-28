@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="patrimonio-analitico" language="java" pageWidth="842" pageHeight="595" orientation="Landscape" columnWidth="782" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
+    <style name="DetailRow" style="DetailBase">
+        <conditionalStyle mode="Opaque" backcolor="#F4F6FA">
+            <conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+        </conditionalStyle>
+    </style>
+    <style name="DetailRowRight" style="DetailRow" hTextAlign="Right"/>
+    <style name="DetailRowCenter" style="DetailRow" hTextAlign="Center"/>
+
+    <parameter name="BRASAO_IMG" class="java.awt.Image"/>
+    <parameter name="ENTE_NOME" class="java.lang.String"/>
+    <parameter name="UG_NOME" class="java.lang.String"/>
+    <parameter name="SECRETARIA_NOME" class="java.lang.String"/>
+    <parameter name="TITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="SUBTITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="FILTROS_RESUMO" class="java.lang.String"/>
+    <parameter name="USUARIO_EMISSOR" class="java.lang.String"/>
+    <parameter name="DATA_HORA_EMISSAO" class="java.lang.String"/>
+    <parameter name="CODIGO_VERIFICACAO" class="java.lang.String"/>
+
+    <field name="tombamento" class="java.lang.String"/>
+    <field name="serial" class="java.lang.String"/>
+    <field name="situacao" class="java.lang.String"/>
+    <field name="statusBaixa" class="java.lang.String"/>
+    <field name="contaPcasp" class="java.lang.String"/>
+    <field name="material" class="java.lang.String"/>
+    <field name="subgrupo" class="java.lang.String"/>
+    <field name="grupo" class="java.lang.String"/>
+    <field name="marca" class="java.lang.String"/>
+    <field name="modelo" class="java.lang.String"/>
+    <field name="fornecedor" class="java.lang.String"/>
+    <field name="secretaria" class="java.lang.String"/>
+    <field name="setor" class="java.lang.String"/>
+    <field name="local" class="java.lang.String"/>
+    <field name="estadoConservacao" class="java.lang.String"/>
+    <field name="valorContabil" class="java.math.BigDecimal"/>
+    <field name="observacao" class="java.lang.String"/>
+
+    <variable name="TOTAL_VALOR" class="java.math.BigDecimal" calculation="Sum">
+        <expression><![CDATA[$F{valorContabil} != null ? $F{valorContabil} : java.math.BigDecimal.ZERO]]></expression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+
+    <pageHeader height="90">
+        <element kind="rectangle" x="0" y="0" width="782" height="52" backcolor="#1B3281" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="image" x="8" y="4" width="44" height="44" scaleImage="RetainShape" onErrorType="Blank">
+            <expression><![CDATA[$P{BRASAO_IMG}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="5" width="714" height="16" fontName="DejaVu Sans" fontSize="11.0" bold="true" forecolor="#FFFFFF" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{ENTE_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="21" width="714" height="14" fontName="DejaVu Sans" fontSize="8.5" forecolor="#E8EDF7" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{UG_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="35" width="714" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#D9DEE8" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SECRETARIA_NOME}]]></expression>
+        </element>
+        <element kind="rectangle" x="0" y="52" width="782" height="3" backcolor="#F2C200" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="textField" x="0" y="58" width="782" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#1B3281" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{TITULO_RELATORIO}]]></expression>
+        </element>
+        <element kind="textField" x="0" y="74" width="782" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#5C667A" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SUBTITULO_RELATORIO}]]></expression>
+        </element>
+    </pageHeader>
+
+    <columnHeader height="22">
+        <element kind="staticText" style="ColHeader" x="0" y="0" width="72" height="22"><text><![CDATA[Tombamento]]></text></element>
+        <element kind="staticText" style="ColHeader" x="72" y="0" width="130" height="22"><text><![CDATA[Material]]></text></element>
+        <element kind="staticText" style="ColHeader" x="202" y="0" width="95" height="22"><text><![CDATA[Grupo / Subgrupo]]></text></element>
+        <element kind="staticText" style="ColHeader" x="297" y="0" width="90" height="22"><text><![CDATA[Marca / Modelo]]></text></element>
+        <element kind="staticText" style="ColHeader" x="387" y="0" width="125" height="22"><text><![CDATA[Secretaria / Local]]></text></element>
+        <element kind="staticText" style="ColHeader" x="512" y="0" width="78" height="22"><text><![CDATA[Conta PCASP]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="590" y="0" width="60" height="22"><text><![CDATA[Situação]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="650" y="0" width="52" height="22"><text><![CDATA[Status]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="702" y="0" width="80" height="22"><text><![CDATA[Valor Contábil]]></text></element>
+    </columnHeader>
+
+    <detail>
+        <band height="20" splitType="Stretch">
+            <element kind="textField" style="DetailRow" x="0" y="0" width="72" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{tombamento}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="72" y="0" width="130" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{material}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="202" y="0" width="95" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{grupo} + " / " + $F{subgrupo}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="297" y="0" width="90" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{marca} + " " + $F{modelo}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="387" y="0" width="125" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{secretaria} + " — " + $F{local}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRow" x="512" y="0" width="78" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{contaPcasp}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="590" y="0" width="60" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{situacao}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="650" y="0" width="52" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{statusBaixa}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowRight" x="702" y="0" width="80" height="20" pattern="¤ #,##0.00" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{valorContabil}]]></expression>
+            </element>
+        </band>
+    </detail>
+
+    <pageFooter height="34">
+        <element kind="line" x="0" y="1" width="782" height="1" forecolor="#1B3281">
+            <pen lineWidth="0.75" lineColor="#1B3281"/>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="5" width="620" height="12" blankWhenNull="true">
+            <expression><![CDATA["Emitido por: " + $P{USUARIO_EMISSOR} + "   |   Data/Hora: " + $P{DATA_HORA_EMISSAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="18" width="620" height="12" blankWhenNull="true">
+            <expression><![CDATA["Filtros: " + $P{FILTROS_RESUMO} + "   |   Código Verificação: " + $P{CODIGO_VERIFICACAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="640" y="10" width="95" height="14" hTextAlign="Right">
+            <expression><![CDATA["Página " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="735" y="10" width="47" height="14" evaluationTime="Report" hTextAlign="Left">
+            <expression><![CDATA[" de " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+    </pageFooter>
+
+    <summary height="28">
+        <element kind="textField" style="SummaryCell" x="0" y="4" width="590" height="22">
+            <expression><![CDATA["Total de Bens Listados: " + $V{REPORT_COUNT}]]></expression>
+        </element>
+        <element kind="staticText" style="SummaryCellRight" x="590" y="4" width="112" height="22">
+            <text><![CDATA[Valor Contábil Total:]]></text>
+        </element>
+        <element kind="textField" style="SummaryCellRight" x="702" y="4" width="80" height="22" pattern="¤ #,##0.00">
+            <expression><![CDATA[$V{TOTAL_VALOR} != null ? $V{TOTAL_VALOR} : java.math.BigDecimal.ZERO]]></expression>
+        </element>
+    </summary>
+</jasperReport>

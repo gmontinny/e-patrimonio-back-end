@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jasperReport name="transferencia-sintetico" language="java" pageWidth="595" pageHeight="842" columnWidth="535" leftMargin="30" rightMargin="30" topMargin="20" bottomMargin="20" whenNoDataType="AllSectionsNoDetail">
+    <style name="DetailRow" style="DetailBase">
+        <conditionalStyle mode="Opaque" backcolor="#F4F6FA">
+            <conditionExpression><![CDATA[$V{REPORT_COUNT} % 2 == 0]]></conditionExpression>
+        </conditionalStyle>
+    </style>
+    <style name="DetailRowCenter" style="DetailRow" hTextAlign="Center"/>
+
+    <parameter name="BRASAO_IMG" class="java.awt.Image"/>
+    <parameter name="ENTE_NOME" class="java.lang.String"/>
+    <parameter name="UG_NOME" class="java.lang.String"/>
+    <parameter name="SECRETARIA_NOME" class="java.lang.String"/>
+    <parameter name="TITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="SUBTITULO_RELATORIO" class="java.lang.String"/>
+    <parameter name="FILTROS_RESUMO" class="java.lang.String"/>
+    <parameter name="USUARIO_EMISSOR" class="java.lang.String"/>
+    <parameter name="DATA_HORA_EMISSAO" class="java.lang.String"/>
+    <parameter name="CODIGO_VERIFICACAO" class="java.lang.String"/>
+
+    <field name="localDestino" class="java.lang.String"/>
+    <field name="emTransito" class="java.lang.Integer"/>
+    <field name="recebidas" class="java.lang.Integer"/>
+    <field name="recusadas" class="java.lang.Integer"/>
+    <field name="total" class="java.lang.Integer"/>
+
+    <variable name="SUM_TRANSITO" class="java.lang.Integer" calculation="Sum">
+        <expression><![CDATA[$F{emTransito}]]></expression>
+        <initialValueExpression><![CDATA[0]]></initialValueExpression>
+    </variable>
+    <variable name="SUM_RECEBIDAS" class="java.lang.Integer" calculation="Sum">
+        <expression><![CDATA[$F{recebidas}]]></expression>
+        <initialValueExpression><![CDATA[0]]></initialValueExpression>
+    </variable>
+    <variable name="SUM_RECUSADAS" class="java.lang.Integer" calculation="Sum">
+        <expression><![CDATA[$F{recusadas}]]></expression>
+        <initialValueExpression><![CDATA[0]]></initialValueExpression>
+    </variable>
+    <variable name="SUM_TOTAL" class="java.lang.Integer" calculation="Sum">
+        <expression><![CDATA[$F{total}]]></expression>
+        <initialValueExpression><![CDATA[0]]></initialValueExpression>
+    </variable>
+
+    <pageHeader height="90">
+        <element kind="rectangle" x="0" y="0" width="535" height="52" backcolor="#1B3281" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="image" x="8" y="4" width="44" height="44" scaleImage="RetainShape" onErrorType="Blank">
+            <expression><![CDATA[$P{BRASAO_IMG}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="5" width="467" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#FFFFFF" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{ENTE_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="21" width="467" height="14" fontName="DejaVu Sans" fontSize="8.2" forecolor="#E8EDF7" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{UG_NOME}]]></expression>
+        </element>
+        <element kind="textField" x="60" y="35" width="467" height="13" fontName="DejaVu Sans" fontSize="7.5" forecolor="#D9DEE8" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SECRETARIA_NOME}]]></expression>
+        </element>
+        <element kind="rectangle" x="0" y="52" width="535" height="3" backcolor="#F2C200" mode="Opaque">
+            <pen lineWidth="0.0"/>
+        </element>
+        <element kind="textField" x="0" y="58" width="535" height="16" fontName="DejaVu Sans" fontSize="10.5" bold="true" forecolor="#1B3281" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{TITULO_RELATORIO}]]></expression>
+        </element>
+        <element kind="textField" x="0" y="74" width="535" height="13" fontName="DejaVu Sans" fontSize="7.8" forecolor="#5C667A" vTextAlign="Middle" blankWhenNull="true">
+            <expression><![CDATA[$P{SUBTITULO_RELATORIO}]]></expression>
+        </element>
+    </pageHeader>
+
+    <columnHeader height="22">
+        <element kind="staticText" style="ColHeader" x="0" y="0" width="255" height="22"><text><![CDATA[Local de Destino]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="255" y="0" width="70" height="22"><text><![CDATA[Em Trânsito]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="325" y="0" width="70" height="22"><text><![CDATA[Recebidas]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="395" y="0" width="70" height="22"><text><![CDATA[Recusadas]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="465" y="0" width="70" height="22"><text><![CDATA[Total]]></text></element>
+    </columnHeader>
+
+    <detail>
+        <band height="20" splitType="Stretch">
+            <element kind="textField" style="DetailRow" x="0" y="0" width="255" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+                <expression><![CDATA[$F{localDestino}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="255" y="0" width="70" height="20" blankWhenNull="true">
+                <expression><![CDATA[$F{emTransito}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="325" y="0" width="70" height="20" blankWhenNull="true">
+                <expression><![CDATA[$F{recebidas}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="395" y="0" width="70" height="20" blankWhenNull="true">
+                <expression><![CDATA[$F{recusadas}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowCenter" x="465" y="0" width="70" height="20" blankWhenNull="true">
+                <expression><![CDATA[$F{total}]]></expression>
+            </element>
+        </band>
+    </detail>
+
+    <pageFooter height="34">
+        <element kind="line" x="0" y="1" width="535" height="1" forecolor="#1B3281">
+            <pen lineWidth="0.75" lineColor="#1B3281"/>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="5" width="420" height="12" blankWhenNull="true">
+            <expression><![CDATA["Emitido por: " + $P{USUARIO_EMISSOR} + "  |  Em: " + $P{DATA_HORA_EMISSAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="0" y="18" width="420" height="12" blankWhenNull="true">
+            <expression><![CDATA["Filtros: " + $P{FILTROS_RESUMO} + "  |  Cód: " + $P{CODIGO_VERIFICACAO}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="425" y="10" width="70" height="14" hTextAlign="Right">
+            <expression><![CDATA["Página " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+        <element kind="textField" style="FooterText" x="495" y="10" width="40" height="14" evaluationTime="Report" hTextAlign="Left">
+            <expression><![CDATA[" de " + $V{PAGE_NUMBER}]]></expression>
+        </element>
+    </pageFooter>
+
+    <summary height="28">
+        <element kind="staticText" style="SummaryCell" x="0" y="4" width="255" height="22"><text><![CDATA[TOTAL GERAL]]></text></element>
+        <element kind="textField" style="SummaryCellCenter" x="255" y="4" width="70" height="22">
+            <expression><![CDATA[$V{SUM_TRANSITO} != null ? $V{SUM_TRANSITO} : 0]]></expression>
+        </element>
+        <element kind="textField" style="SummaryCellCenter" x="325" y="4" width="70" height="22">
+            <expression><![CDATA[$V{SUM_RECEBIDAS} != null ? $V{SUM_RECEBIDAS} : 0]]></expression>
+        </element>
+        <element kind="textField" style="SummaryCellCenter" x="395" y="4" width="70" height="22">
+            <expression><![CDATA[$V{SUM_RECUSADAS} != null ? $V{SUM_RECUSADAS} : 0]]></expression>
+        </element>
+        <element kind="textField" style="SummaryCellCenter" x="465" y="4" width="70" height="22">
+            <expression><![CDATA[$V{SUM_TOTAL} != null ? $V{SUM_TOTAL} : 0]]></expression>
+        </element>
+    </summary>
+</jasperReport>

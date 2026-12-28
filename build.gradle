@@ -16,6 +16,7 @@ java {
 
 repositories {
     mavenCentral()
+    maven { url = 'https://jaspersoft.jfrog.io/jaspersoft/third-party-ce-artifacts/' }
 }
 
 ext {
@@ -23,6 +24,8 @@ ext {
     set('bucket4jVersion', "8.10.1")
     set('jtsVersion', "1.19.0")
     set('testcontainersVersion', "1.20.4")
+    set('jasperreportsVersion', "7.1.1")
+    set('ecjVersion', "3.47.0")
 }
 
 dependencies {
@@ -41,6 +44,12 @@ dependencies {
     implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
     implementation "com.bucket4j:bucket4j-core:${bucket4jVersion}"
     implementation "com.bucket4j:bucket4j-redis:${bucket4jVersion}"
+    implementation "net.sf.jasperreports:jasperreports:${jasperreportsVersion}"
+    implementation "net.sf.jasperreports:jasperreports-pdf:${jasperreportsVersion}"
+    implementation "net.sf.jasperreports:jasperreports-jdt:${jasperreportsVersion}"
+    implementation "net.sf.jasperreports:jasperreports-fonts:${jasperreportsVersion}"
+    implementation "net.sf.jasperreports:jasperreports-excel-poi:${jasperreportsVersion}"
+    implementation "org.eclipse.jdt:ecj:${ecjVersion}"
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'

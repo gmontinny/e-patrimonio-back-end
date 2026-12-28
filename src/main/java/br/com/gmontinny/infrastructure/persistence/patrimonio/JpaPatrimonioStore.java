@@ -101,6 +101,14 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 .getResultList().stream().map(this::toDomainTransferencia).toList();
     }
 
+    @Override
+    public List<Transferencia> findAllTransferencias() {
+        return em.createQuery(
+                "select t from TransferenciaEntity t order by t.data desc, t.id desc",
+                TransferenciaEntity.class)
+                .getResultList().stream().map(this::toDomainTransferencia).toList();
+    }
+
     // --- Baixa ---
 
     @Override
@@ -136,6 +144,17 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 .findFirst();
     }
 
+    @Override
+    public List<Baixa> findAllBaixas() {
+        return em.createQuery(
+                "select b from BaixaEntity b order by b.data desc, b.id desc", BaixaEntity.class)
+                .getResultList().stream()
+                .map(e -> new Baixa(e.id, (int) e.version, e.bemId, e.data, e.hora, e.usuarioId,
+                        e.modalidade != null ? Baixa.Modalidade.valueOf(e.modalidade) : null,
+                        e.processoAdministrativo, e.laudoAta, e.valorContabilBaixado))
+                .toList();
+    }
+
     // --- ParametroDepreciacao ---
 
     @Override
@@ -168,6 +187,18 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                         e.valorAquisicao, e.valorResidual, e.vidaUtilMeses,
                         YearMonth.parse(e.inicioDepreciacao)))
                 .findFirst();
+    }
+
+    @Override
+    public List<ParametroDepreciacao> findAllParametrosDepreciacao() {
+        return em.createQuery(
+                "select p from ParametroDepreciacaoEntity p",
+                ParametroDepreciacaoEntity.class)
+                .getResultList().stream()
+                .map(e -> new ParametroDepreciacao(e.id, (int) e.version, e.bemId,
+                        e.valorAquisicao, e.valorResidual, e.vidaUtilMeses,
+                        YearMonth.parse(e.inicioDepreciacao)))
+                .toList();
     }
 
     @Override
@@ -211,6 +242,18 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 " where b.unidadeGestoraId = :ugId and l.competencia = :comp order by l.bemId asc",
                 LancamentoDepreciacaoEntity.class)
                 .setParameter("ugId", ugId).setParameter("comp", competencia)
+                .getResultList().stream()
+                .map(e -> LancamentoDepreciacao.reconstituir(e.id, (int) e.version, e.bemId,
+                        YearMonth.parse(e.competencia), e.valorDepreciadoPeriodo,
+                        e.depreciacaoAcumulada, e.valorContabilLiquido))
+                .toList();
+    }
+
+    @Override
+    public List<LancamentoDepreciacao> findAllLancamentosDepreciacao() {
+        return em.createQuery(
+                "select l from LancamentoDepreciacaoEntity l order by l.competencia asc, l.bemId asc",
+                LancamentoDepreciacaoEntity.class)
                 .getResultList().stream()
                 .map(e -> LancamentoDepreciacao.reconstituir(e.id, (int) e.version, e.bemId,
                         YearMonth.parse(e.competencia), e.valorDepreciadoPeriodo,
@@ -298,6 +341,14 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 "select u from UnidadeGestoraEntity u where u.enteId = :id",
                 UnidadeGestoraEntity.class)
                 .setParameter("id", enteId).getResultList().stream()
+                .map(e -> new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome))
+                .toList();
+    }
+
+    @Override
+    public List<UnidadeGestora> findAllUnidadesGestoras() {
+        return em.createQuery("select u from UnidadeGestoraEntity u", UnidadeGestoraEntity.class)
+                .getResultList().stream()
                 .map(e -> new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome))
                 .toList();
     }
