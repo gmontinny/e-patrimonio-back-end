@@ -29,7 +29,7 @@ public class LocalController {
 
     private final CatalogoService service;
 
-    LocalController(CatalogoService service) { this.service = service; }
+    public LocalController(CatalogoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'catalogo',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

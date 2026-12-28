@@ -34,7 +34,7 @@ public class SubgrupoController {
 
     private final CatalogoService service;
 
-    SubgrupoController(CatalogoService service) {
+    public SubgrupoController(CatalogoService service) {
         this.service = service;
     }
 

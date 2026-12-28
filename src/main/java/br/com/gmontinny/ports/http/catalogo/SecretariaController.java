@@ -29,7 +29,7 @@ public class SecretariaController {
 
     private final CatalogoService service;
 
-    SecretariaController(CatalogoService service) { this.service = service; }
+    public SecretariaController(CatalogoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'catalogo',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

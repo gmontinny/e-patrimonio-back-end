@@ -33,7 +33,7 @@ public class AccountController {
 
     private final AccountService accounts;
 
-    AccountController(AccountService accounts) { this.accounts = accounts; }
+    public AccountController(AccountService accounts) { this.accounts = accounts; }
 
     // =========================================================
     // Usuários

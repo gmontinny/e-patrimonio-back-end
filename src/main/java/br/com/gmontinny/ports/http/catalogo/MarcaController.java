@@ -31,7 +31,7 @@ public class MarcaController {
 
     private final CatalogoService service;
 
-    MarcaController(CatalogoService service) {
+    public MarcaController(CatalogoService service) {
         this.service = service;
     }
 

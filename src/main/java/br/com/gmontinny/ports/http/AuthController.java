@@ -24,7 +24,7 @@ public class AuthController {
 
     private final AuthService auth;
 
-    AuthController(AuthService auth) {
+    public AuthController(AuthService auth) {
         this.auth = auth;
     }
 

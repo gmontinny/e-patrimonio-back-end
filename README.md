@@ -432,7 +432,7 @@ docker compose up -d --build app
 | 9 | Prestação de contas plugável: RemessaTce, NACIONAL_MCASP, MT_APLIC (XSD), IntegracaoTceController | ✅ |
 | 10 | Homologação nacional com Testcontainers (PostGIS + MongoDB) — 69 testes, 0 falhas | ✅ |
 | 11 | Saneamento técnico: usuarioId UUID, blacklist logout, auditoria sem senhas, download TCE, 401/403/CORS | ✅ |
-| 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos, seed admin | ✅ |
+| 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos (classe + construtor), seed admin | ✅ |
 
 ---
 

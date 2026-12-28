@@ -31,7 +31,7 @@ public class SetorController {
 
     private final CatalogoService service;
 
-    SetorController(CatalogoService service) {
+    public SetorController(CatalogoService service) {
         this.service = service;
     }
 

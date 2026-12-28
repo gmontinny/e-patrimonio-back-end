@@ -462,6 +462,7 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 #### Correção 3 — Controllers package-private invisíveis no Swagger ✅
 - **Causa:** Todos os 9 controllers do catálogo (`Fornecedor`, `Grupo`, `Local`, `Marca`, `Material`, `Modelo`, `Secretaria`, `Setor`, `Subgrupo`) e `AccountController`, `AuthController`, `GlobalExceptionHandler` eram package-private (`class` sem `public`). O Spring registra beans package-private via `@RestController`, mas o SpringDoc não consegue introspectar classes não-públicas → Swagger aparecia vazio.
 - **Correção:** `public` adicionado a todos os 12 arquivos afetados.
+- **Complemento (pós-Fase 12):** Construtores dos mesmos 9 controllers do catálogo e de `AccountController` e `AuthController` também eram package-private. No Spring Boot 4 com CGLIB, construtores não-públicos em classes `public` podem impedir a criação de proxies AOP. Todos os 11 construtores tornados `public`.
 
 #### Correção 4 — `AUTH_JWT_SECRET_BASE64` ausente no `compose.yaml` ✅
 - **Causa:** A variável não era passada ao container `app`. Sem Vault provisionado (modo dev), a propriedade chegava em branco e qualquer operação JWT falhava silenciosamente em runtime.

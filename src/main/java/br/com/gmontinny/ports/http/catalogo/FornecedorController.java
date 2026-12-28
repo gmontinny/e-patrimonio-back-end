@@ -31,7 +31,7 @@ public class FornecedorController {
 
     private final CatalogoService service;
 
-    FornecedorController(CatalogoService service) { this.service = service; }
+    public FornecedorController(CatalogoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'catalogo',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

@@ -32,7 +32,7 @@ public class ModeloController {
 
     private final CatalogoService service;
 
-    ModeloController(CatalogoService service) {
+    public ModeloController(CatalogoService service) {
         this.service = service;
     }
 

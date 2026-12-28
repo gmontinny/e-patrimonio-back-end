@@ -32,7 +32,7 @@ public class MaterialController {
 
     private final CatalogoService service;
 
-    MaterialController(CatalogoService service) {
+    public MaterialController(CatalogoService service) {
         this.service = service;
     }
 

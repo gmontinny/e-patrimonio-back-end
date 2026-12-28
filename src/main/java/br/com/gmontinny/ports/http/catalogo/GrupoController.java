@@ -31,7 +31,7 @@ public class GrupoController {
 
     private final CatalogoService service;
 
-    GrupoController(CatalogoService service) { this.service = service; }
+    public GrupoController(CatalogoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'catalogo',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
