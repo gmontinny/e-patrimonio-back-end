@@ -1,8 +1,12 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
+import br.com.gmontinny.application.catalogo.CatalogoStore;
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
+import br.com.gmontinny.domain.catalogo.Local;
+import br.com.gmontinny.domain.catalogo.Setor;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
+import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -13,12 +17,18 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
@@ -28,17 +38,84 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 public class BemPatrimonialController {
 
     private final PatrimonioService service;
+    private final CatalogoStore catalogoStore;
 
-    public BemPatrimonialController(PatrimonioService service) { this.service = service; }
+    public BemPatrimonialController(PatrimonioService service, CatalogoStore catalogoStore) {
+        this.service = service;
+        this.catalogoStore = catalogoStore;
+    }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    @Operation(summary = "Listar bens patrimoniais", description = "Retorna todos os bens cadastrados com links HATEOAS. Requer permissão `patrimonio:consultar`.")
-    @ApiResponse(responseCode = "200", description = "Lista de bens retornada com sucesso.")
-    ResponseEntity<CollectionModel<BemResponse>> listar() {
-        var items = service.listarBens().stream().map(this::toResponse).toList();
-        return ResponseEntity.ok(CollectionModel.of(items,
-                linkTo(methodOn(BemPatrimonialController.class).listar()).withSelfRel()));
+    @Operation(summary = "Listar bens patrimoniais (paginado + filtros dinâmicos)",
+            description = "Retorna `PagedModel` HATEOAS (`_embedded`, `_links` `first`/`prev`/`self`/`next`/`last`, `page`) com filtros combináveis e ordenação (`id`, `situacao`, `contaPcasp`, `dataAquisicao`). Requer permissão `patrimonio:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Página de bens retornada com sucesso.")
+    public ResponseEntity<PagedModel<BemResponse>> listar(
+            @Parameter(description = "Filtrar por Unidade Gestora.") @RequestParam(required = false) Long unidadeGestoraId,
+            @Parameter(description = "Filtrar por Secretaria.") @RequestParam(required = false) Long secretariaId,
+            @Parameter(description = "Filtrar por Setor.") @RequestParam(required = false) Long setorId,
+            @Parameter(description = "Filtrar por Local físico.") @RequestParam(required = false) Long localId,
+            @Parameter(description = "Filtrar por situação (`ATIVO` ou `INATIVO`).") @RequestParam(required = false) String situacao,
+            @Parameter(description = "Filtrar por conta contábil PCASP.") @RequestParam(required = false) String contaPcasp,
+            @Parameter(description = "Busca textual livre (tombamento, serial, observação, nota fiscal).") @RequestParam(required = false) String busca,
+            @Parameter(description = "Número da página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Itens por página (padrão 20, máximo 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação no formato `campo,asc|desc` (ex.: `id,asc`).", example = "id,asc") @RequestParam(required = false) String sort) {
+        var bens = service.listarBens();
+        Map<Long, Local> locais = (setorId != null || secretariaId != null)
+                ? catalogoStore.findAllLocais().stream().collect(Collectors.toMap(Local::getId, Function.identity(), (a, b) -> a))
+                : Map.of();
+        Map<Long, Setor> setores = (secretariaId != null)
+                ? catalogoStore.findAllSetores().stream().collect(Collectors.toMap(Setor::getId, Function.identity(), (a, b) -> a))
+                : Map.of();
+        String buscaNorm = (busca != null && !busca.isBlank()) ? busca.trim().toLowerCase(Locale.ROOT) : null;
+
+        var filtered = bens.stream()
+                .filter(b -> unidadeGestoraId == null || unidadeGestoraId.equals(b.getUnidadeGestoraId()))
+                .filter(b -> localId == null || localId.equals(b.getLocalId()))
+                .filter(b -> {
+                    if (setorId == null) return true;
+                    var l = locais.get(b.getLocalId());
+                    return l != null && setorId.equals(l.getSetorId());
+                })
+                .filter(b -> {
+                    if (secretariaId == null) return true;
+                    var l = locais.get(b.getLocalId());
+                    var s = l != null ? setores.get(l.getSetorId()) : null;
+                    return s != null && secretariaId.equals(s.getSecretariaId());
+                })
+                .filter(b -> situacao == null || situacao.isBlank() || b.getSituacao().name().equalsIgnoreCase(situacao.trim()))
+                .filter(b -> contaPcasp == null || contaPcasp.isBlank() || contaPcasp.trim().equalsIgnoreCase(b.getContaPcasp()))
+                .filter(b -> {
+                    if (buscaNorm == null) return true;
+                    return containsIgnoreCase(b.getId(), buscaNorm)
+                            || containsIgnoreCase(b.getSerial(), buscaNorm)
+                            || containsIgnoreCase(b.getObservacao(), buscaNorm)
+                            || containsIgnoreCase(b.getContaPcasp(), buscaNorm)
+                            || containsIgnoreCase(b.getNotaFiscal(), buscaNorm);
+                })
+                .toList();
+
+        var sorted = HateoasPageBuilder.sort(filtered, sort, Map.of(
+                "id", BemPatrimonial::getId,
+                "situacao", b -> b.getSituacao().name(),
+                "contaPcasp", b -> b.getContaPcasp() != null ? b.getContaPcasp() : "",
+                "dataAquisicao", BemPatrimonial::getDataAquisicao
+        ));
+        var responses = sorted.stream().map(this::toResponse).toList();
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("unidadeGestoraId", unidadeGestoraId);
+        q.put("secretariaId", secretariaId);
+        q.put("setorId", setorId);
+        q.put("localId", localId);
+        q.put("situacao", situacao);
+        q.put("contaPcasp", contaPcasp);
+        q.put("busca", busca);
+        return ResponseEntity.ok(HateoasPageBuilder.toPagedModel(responses, page, size, sort, q));
+    }
+
+    private static boolean containsIgnoreCase(String value, String needleLower) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(needleLower);
     }
 
     @GetMapping("/{id}")
@@ -172,7 +249,7 @@ public class BemPatrimonialController {
                 b.isDepreciavel(),
                 b.getVersion());
         r.add(linkTo(methodOn(BemPatrimonialController.class).buscar(b.getId())).withSelfRel());
-        r.add(linkTo(methodOn(BemPatrimonialController.class).listar()).withRel("bens"));
+        r.add(linkTo(methodOn(BemPatrimonialController.class).listar(null, null, null, null, null, null, null, 0, 20, null)).withRel("bens"));
         if (b.getImagem() != null && !b.getImagem().isBlank()) {
             r.add(linkTo(methodOn(BemMidiaController.class).obterFoto(b.getId())).withRel("imagem"));
         }

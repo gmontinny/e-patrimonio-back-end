@@ -615,7 +615,7 @@ public class RelatorioService {
     private String resolverEmissor(String usuarioId) {
         if (usuarioId == null || usuarioId.isBlank()) return "Sistema";
         return identityStore.findUser(usuarioId)
-                .map(u -> u.nome() + " (CPF: " + u.cpf() + ")")
+                .map(u -> u.nome() + " (CPF: " + br.com.gmontinny.application.identity.LgpdCpfMasker.mask(u.cpf()) + ")")
                 .orElse(usuarioId);
     }
 

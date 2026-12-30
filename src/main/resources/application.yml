@@ -35,6 +35,18 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:${REDIS_PORT:6379}}
 
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_SMTP_STARTTLS:false}
+
   cloud:
     vault:
       enabled: ${SPRING_CLOUD_VAULT_ENABLED:false}
@@ -67,6 +79,29 @@ depreciacao:
   lote:
     enabled: ${DEPRECIACAO_LOTE_ENABLED:false}
     cron: ${DEPRECIACAO_LOTE_CRON:0 0 2 1 * *}
+
+app:
+  mail:
+    from: ${MAIL_FROM:no-reply@epatrimonio.local}
+    reset-url-base: ${APP_RESET_URL_BASE:http://localhost:4200/reset-password}
+
+management:
+  health:
+    mail:
+      enabled: ${MAIL_HEALTH_ENABLED:false}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when_authorized
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} %-5level [%X{correlationId:-no-corr}] %logger{36} - %msg%n"
 
 server:
   port: ${SERVER_PORT:${APP_PORT:8080}}

@@ -41,6 +41,9 @@ dependencies {
     implementation 'com.nimbusds:nimbus-jose-jwt:9.47'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'io.micrometer:micrometer-registry-prometheus'
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1'
     implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
     implementation "com.bucket4j:bucket4j-core:${bucket4jVersion}"

@@ -8,6 +8,7 @@ RUN chmod +x gradlew && ./gradlew --no-daemon bootJar
 FROM eclipse-temurin:25-jre
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl \
         fontconfig \
         fonts-dejavu-core \
         fonts-liberation \

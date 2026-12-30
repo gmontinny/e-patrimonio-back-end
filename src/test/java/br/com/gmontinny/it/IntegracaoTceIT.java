@@ -107,4 +107,19 @@ class IntegracaoTceIT extends AbstractIntegrationTest {
                 integracaoService.preValidar(1L, 1L, "TCE_INEXISTENTE", "2025",
                         "2025-01", RemessaTce.TipoCarga.MENSAL));
     }
+
+    @Test
+    void crudMapeamentoDeParaEListagemRemessas() {
+        var criado = integracaoService.criarMapeamento(
+                "MT_APLIC", "2025", "Baixa.Modalidade.DOACAO_IT", "02", "Doação IT");
+        assertNotNull(criado.getId());
+        assertEquals("02", criado.getCodigoTce());
+
+        var lista = integracaoService.listarMapeamentos("MT_APLIC", "2025");
+        assertTrue(lista.stream().anyMatch(m -> "Baixa.Modalidade.DOACAO_IT".equals(m.getEnumInterno())));
+
+        var atualizado = integracaoService.atualizarMapeamento(
+                criado.getId(), "22", "Doação Atualizada", criado.getVersion());
+        assertEquals("22", atualizado.getCodigoTce());
+    }
 }

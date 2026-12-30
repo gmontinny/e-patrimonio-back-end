@@ -3,6 +3,7 @@ package br.com.gmontinny.ports.http.patrimonio;
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
 import br.com.gmontinny.domain.patrimonio.Transferencia;
+import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -12,7 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -34,17 +35,24 @@ public class TransferenciaController {
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    @Operation(summary = "Consultar histórico de transferências",
-            description = "Lista todas as movimentações de um bem ordenadas por data decrescente, incluindo coordenadas de origem e destino. Requer permissão `patrimonio:consultar`.")
+    @Operation(summary = "Consultar histórico de transferências (paginado)",
+            description = "Retorna `PagedModel` HATEOAS com todas as movimentações de um bem, ordenáveis por `data` ou `situacao`. Requer permissão `patrimonio:consultar`.")
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Histórico retornado com sucesso."),
+            @ApiResponse(responseCode = "200", description = "Página do histórico retornada com sucesso."),
             @ApiResponse(responseCode = "404", description = "Bem não encontrado.", content = @Content(mediaType = "application/problem+json"))
     })
-    ResponseEntity<CollectionModel<TransferenciaResponse>> historico(
-            @Parameter(description = "Número de tombamento do bem.", example = "PAT-2025-0001") @PathVariable String bemId) {
-        var items = service.historicoTransferencias(bemId).stream().map(this::toResponse).toList();
-        return ResponseEntity.ok(CollectionModel.of(items,
-                linkTo(methodOn(TransferenciaController.class).historico(bemId)).withSelfRel()));
+    public ResponseEntity<PagedModel<TransferenciaResponse>> historico(
+            @Parameter(description = "Número de tombamento do bem.", example = "PAT-2025-0001") @PathVariable String bemId,
+            @Parameter(description = "Página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Tamanho da página (padrão 20, máx 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação `campo,asc|desc` (ex.: `data,desc`).", example = "data,desc") @RequestParam(required = false) String sort) {
+        var list = service.historicoTransferencias(bemId);
+        var sorted = HateoasPageBuilder.sort(list, sort, java.util.Map.of(
+                "data", Transferencia::getData,
+                "situacao", t -> t.getSituacao().name()
+        ));
+        var items = sorted.stream().map(this::toResponse).toList();
+        return ResponseEntity.ok(HateoasPageBuilder.toPagedModel(items, page, size, sort, null));
     }
 
     @PostMapping
@@ -115,7 +123,7 @@ public class TransferenciaController {
                 t.getCoordenadaDestino() != null ? t.getCoordenadaDestino().latitude() : null,
                 t.getCoordenadaDestino() != null ? t.getCoordenadaDestino().longitude() : null,
                 t.getData(), t.getUsuarioId(), t.getSituacao().name(), t.getMotivo(), t.getVersion());
-        r.add(linkTo(methodOn(TransferenciaController.class).historico(t.getBemId())).withRel("historico"));
+        r.add(linkTo(methodOn(TransferenciaController.class).historico(t.getBemId(), 0, 20, null)).withRel("historico"));
         r.add(linkTo(methodOn(BemPatrimonialController.class).buscar(t.getBemId())).withRel("bem"));
         return r;
     }

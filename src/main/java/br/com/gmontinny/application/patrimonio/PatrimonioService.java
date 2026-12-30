@@ -324,6 +324,13 @@ public class PatrimonioService {
                 .orElseThrow(() -> new RecursoNaoEncontrado("inventário não encontrado"));
     }
 
+    public List<InventarioAnual> listarInventarios(Long unidadeGestoraId, Integer exercicio) {
+        return store.findAllInventarios().stream()
+                .filter(i -> unidadeGestoraId == null || unidadeGestoraId.equals(i.getUnidadeGestoraId()))
+                .filter(i -> exercicio == null || exercicio.equals(i.getExercicio()))
+                .toList();
+    }
+
     @Auditable(operacao = "INICIAR_INVENTARIO", recurso = "inventario")
     public InventarioAnual iniciarInventario(Long id, int version) {
         var inv = store.findInventario(id)

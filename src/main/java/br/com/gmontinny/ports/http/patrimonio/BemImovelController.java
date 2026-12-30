@@ -3,6 +3,7 @@ package br.com.gmontinny.ports.http.patrimonio;
 import br.com.gmontinny.application.patrimonio.BemImovelService;
 import br.com.gmontinny.application.patrimonio.PatrimonioStore;
 import br.com.gmontinny.domain.patrimonio.BemImovel;
+import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -16,6 +17,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -47,14 +49,42 @@ public class BemImovelController {
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    @Operation(summary = "Listar bens imóveis",
-            description = "Retorna todos os imóveis cadastrados com metadados fundiários, áreas e links HATEOAS. Requer permissão `patrimonio:consultar`.")
-    @ApiResponse(responseCode = "200", description = "Lista de imóveis retornada com sucesso.")
-    public ResponseEntity<CollectionModel<ImovelResponse>> listar() {
-        var items = service.listar().stream().map(this::toResponse).toList();
-        return ResponseEntity.ok(CollectionModel.of(items,
-                linkTo(methodOn(BemImovelController.class).listar()).withSelfRel(),
-                linkTo(methodOn(BemImovelController.class).geojson()).withRel("geojson")));
+    @Operation(summary = "Listar bens imóveis (paginado + filtros)",
+            description = "Retorna `PagedModel` HATEOAS com filtros por `tipoImovel`, `situacaoFundiaria` e `busca` textual, além de ordenação e link `geojson`. Requer permissão `patrimonio:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Página de imóveis retornada com sucesso.")
+    public ResponseEntity<PagedModel<ImovelResponse>> listar(
+            @Parameter(description = "Filtrar por tipo de imóvel.") @RequestParam(required = false) String tipoImovel,
+            @Parameter(description = "Filtrar por situação fundiária.") @RequestParam(required = false) String situacaoFundiaria,
+            @Parameter(description = "Busca textual (tombamento, matrícula, endereço, comarca).") @RequestParam(required = false) String busca,
+            @Parameter(description = "Página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Tamanho da página (padrão 20, máx 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação `campo,asc|desc`.", example = "bemId,asc") @RequestParam(required = false) String sort) {
+        String buscaNorm = (busca != null && !busca.isBlank()) ? busca.trim().toLowerCase(java.util.Locale.ROOT) : null;
+        var filtered = service.listar().stream()
+                .filter(i -> tipoImovel == null || tipoImovel.isBlank() || i.getTipoImovel().name().equalsIgnoreCase(tipoImovel.trim()))
+                .filter(i -> situacaoFundiaria == null || situacaoFundiaria.isBlank() || i.getSituacaoFundiaria().name().equalsIgnoreCase(situacaoFundiaria.trim()))
+                .filter(i -> {
+                    if (buscaNorm == null) return true;
+                    return (i.getBemId() != null && i.getBemId().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm))
+                            || (i.getMatriculaCartorio() != null && i.getMatriculaCartorio().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm))
+                            || (i.getEnderecoCompleto() != null && i.getEnderecoCompleto().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm))
+                            || (i.getComarca() != null && i.getComarca().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm));
+                })
+                .toList();
+        var sorted = HateoasPageBuilder.sort(filtered, sort, Map.of(
+                "bemId", BemImovel::getBemId,
+                "tipoImovel", i -> i.getTipoImovel().name(),
+                "situacaoFundiaria", i -> i.getSituacaoFundiaria().name(),
+                "areaGeodesicaM2", BemImovel::getAreaGeodesicaM2
+        ));
+        var items = sorted.stream().map(this::toResponse).toList();
+        Map<String, Object> q = new LinkedHashMap<>();
+        q.put("tipoImovel", tipoImovel);
+        q.put("situacaoFundiaria", situacaoFundiaria);
+        q.put("busca", busca);
+        var model = HateoasPageBuilder.toPagedModel(items, page, size, sort, q);
+        model.add(linkTo(methodOn(BemImovelController.class).geojson()).withRel("geojson"));
+        return ResponseEntity.ok(model);
     }
 
     @GetMapping("/geojson")

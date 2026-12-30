@@ -1,8 +1,10 @@
 package br.com.gmontinny.infrastructure.audit;
 
+import br.com.gmontinny.infrastructure.observability.CorrelationIdFilter;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
+import org.slf4j.MDC;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -29,7 +31,11 @@ public class AuditAspect {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         var userId = auth != null ? String.valueOf(auth.getPrincipal()) : "anonymous";
         var payload = redactArgs(jp);
-        writer.persistir(new AuditEvent(userId, auditable.operacao(), auditable.recurso(), payload));
+        writer.persistir(new AuditEvent(
+                userId, auditable.operacao(), auditable.recurso(), payload,
+                MDC.get(CorrelationIdFilter.MDC_CORRELATION_ID),
+                MDC.get(CorrelationIdFilter.MDC_CLIENT_IP),
+                MDC.get(CorrelationIdFilter.MDC_USER_AGENT)));
     }
 
     private String redactArgs(JoinPoint jp) {

@@ -16,6 +16,7 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Secrets | HashiCorp Vault 1.17 |
 | Relatórios Oficiais | JasperReports 7.1.1 (PDF + XLSX) + ECJ 3.47.0 (Java 25, sem SQL nos `.jrxml` — `JRBeanCollectionDataSource`) |
 | Object Storage (Mídia/Anexos) | Silo (`pgsty/silo`, S3-compatible) + AWS SDK v2 (`software.amazon.awssdk:s3`) |
+| Observabilidade | Spring Boot Actuator (`/actuator/health`, `/actuator/prometheus`), Micrometer Prometheus, `X-Correlation-Id` + `MDC` |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
 | Mapeamento | Mapeamento manual (Request/Response DTOs nos controllers) |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
@@ -288,6 +289,8 @@ Todos os 20 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Sch
 | `POST` | `/api/v1/auth/login` | CPF + senha → access token + refresh token |
 | `POST` | `/api/v1/auth/refresh` | Renova access token (rotação do refresh) |
 | `POST` | `/api/v1/auth/logout` | Revoga refresh token + blacklist no Redis |
+| `POST` | `/api/v1/auth/forgot-password` | Solicita recuperação segura de senha (`202 Accepted`, token 15 min no Redis + SMTP) |
+| `POST` | `/api/v1/auth/reset-password` | Redefine senha com token de uso único, incrementa `version` e revoga refresh tokens |
 
 ### Contas e Identidade
 
@@ -375,6 +378,7 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `GET` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Lista UGs do ente |
 | `POST` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Cadastra UG no ente |
 | `POST` | `/api/v1/patrimonio/inventarios` | Cria inventário anual |
+| `GET` | `/api/v1/patrimonio/inventarios` | Lista inventários paginados (`PagedModel`) por UG e exercício |
 | `GET` | `/api/v1/patrimonio/inventarios/{id}` | Busca inventário |
 | `PATCH` | `/api/v1/patrimonio/inventarios/{id}/iniciar` | Inicia inventário |
 | `PATCH` | `/api/v1/patrimonio/inventarios/{id}/encerrar` | Encerra inventário |
@@ -392,6 +396,8 @@ Todos os endpoints exigem permissão no recurso `integracao_tce`.
 | Método | Path | Descrição |
 |---|---|---|
 | `GET` | `/api/v1/integracao/tce/layouts` | Lista adaptadores disponíveis (tceCodigo + layoutVersao) |
+| `GET` | `/api/v1/integracao/tce/remessas` | Lista remessas paginadas (`PagedModel`) por ente/UG |
+| `GET/POST/PUT` | `/api/v1/integracao/tce/mapeamentos` | CRUD da tabela De-Para de domínios TCE sem redeploy |
 | `POST` | `/api/v1/integracao/tce/remessas/pre-validar` | Pré-valida dados sem persistir — retorna lista de críticas |
 | `POST` | `/api/v1/integracao/tce/remessas` | Gera e persiste remessa (bloqueia se houver crítica ERRO) |
 | `GET` | `/api/v1/integracao/tce/remessas/{id}` | Metadados da remessa (status, hash, protocolo) |
@@ -478,6 +484,7 @@ docker compose up -d --build app
 | 13 | Módulo de Relatórios Oficiais: JasperReports 7.1.1 (PDF/XLSX, 11 templates JR7 sem SQL via `JRBeanCollectionDataSource`, layout Governo de MT, `6-relatorios`, 81 testes) | ✅ |
 | 14 | Armazenamento de Imagens e Anexos com Silo (`pgsty/silo` S3): fotos de bens, avatares, `bem_anexo`, magic bytes, imutabilidade probatória, Dossiê PDF Unificado, avisos TCE-MT, `SiloStorageIT` — 90 testes, 0 falhas | ✅ |
 | 15 | Depreciação em lote (`@Scheduled` + Redis lock), Reavaliação/Impairment prospectivos (NBC TSP 07) e Bens Imóveis (`MultiPolygon` PostGIS + sobreposição + GeoJSON + `imoveis-analitico`) — 98 testes, 0 falhas | ✅ |
+| 16 | Prontidão de Produção: paginação `PagedModel` HATEOAS + filtros, Actuator/Prometheus/`X-Correlation-Id`, `forgot-password`/`reset-password` (Redis/SMTP), listagens Inventário/Remessas + De-Para TCE, XSD estrito + `APLIC_XSD_HOMOLOGACAO.md`, LGPD, índices MongoDB e `scripts/backup-stack.sh` — 104 testes, 0 falhas | ✅ |
 
 ---
 

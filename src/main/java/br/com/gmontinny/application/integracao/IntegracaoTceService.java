@@ -61,6 +61,13 @@ public class IntegracaoTceService {
         return store.findRemessasByEnte(enteId);
     }
 
+    public List<RemessaTce> listarRemessas(Long enteId, Long unidadeGestoraId) {
+        var base = (enteId != null) ? store.findRemessasByEnte(enteId) : store.findAllRemessas();
+        return base.stream()
+                .filter(r -> unidadeGestoraId == null || unidadeGestoraId.equals(r.getUnidadeGestoraId()))
+                .toList();
+    }
+
     @Auditable(operacao = "REGISTRAR_PROTOCOLO", recurso = "integracao_tce")
     public RemessaTce registrarProtocolo(Long id, String protocolo, int version) {
         var remessa = store.findRemessa(id)
@@ -75,8 +82,33 @@ public class IntegracaoTceService {
         store.saveMapeamento(mapeamento);
     }
 
+    @Auditable(operacao = "CRIAR_MAPEAMENTO_TCE", recurso = "integracao_tce")
+    public MapeamentoDominioTce criarMapeamento(String tceCodigo, String layoutVersao,
+                                                String enumInterno, String codigoTce, String descricao) {
+        if (store.findMapeamento(tceCodigo.trim(), layoutVersao.trim(), enumInterno.trim()).isPresent()) {
+            throw new br.com.gmontinny.application.patrimonio.PatrimonioService.BemJaCadastrado(
+                    "mapeamento De-Para já existe para " + tceCodigo + "/" + layoutVersao + "/" + enumInterno);
+        }
+        return store.createMapeamento(new MapeamentoDominioTce(
+                tceCodigo, layoutVersao, enumInterno, codigoTce, descricao));
+    }
+
+    @Auditable(operacao = "ALTERAR_MAPEAMENTO_TCE", recurso = "integracao_tce")
+    public MapeamentoDominioTce atualizarMapeamento(Long id, String codigoTce, String descricao, int version) {
+        if (codigoTce == null || codigoTce.isBlank()) {
+            throw new IllegalArgumentException("codigoTce obrigatório");
+        }
+        return store.updateMapeamento(id, codigoTce, descricao, version);
+    }
+
     public List<MapeamentoDominioTce> listarMapeamentos(String tceCodigo, String layoutVersao) {
-        return store.findMapeamentosByLayout(tceCodigo, layoutVersao);
+        if (tceCodigo != null && !tceCodigo.isBlank() && layoutVersao != null && !layoutVersao.isBlank()) {
+            return store.findMapeamentosByLayout(tceCodigo.trim(), layoutVersao.trim());
+        }
+        return store.findAllMapeamentos().stream()
+                .filter(m -> tceCodigo == null || tceCodigo.isBlank() || m.getTceCodigo().equalsIgnoreCase(tceCodigo.trim()))
+                .filter(m -> layoutVersao == null || layoutVersao.isBlank() || m.getLayoutVersao().equalsIgnoreCase(layoutVersao.trim()))
+                .toList();
     }
 
     // --- Exceções de domínio ---

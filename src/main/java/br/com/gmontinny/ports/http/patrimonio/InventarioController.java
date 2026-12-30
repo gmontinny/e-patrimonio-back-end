@@ -2,6 +2,7 @@ package br.com.gmontinny.ports.http.patrimonio;
 
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.domain.patrimonio.InventarioAnual;
+import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -15,6 +16,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -33,6 +35,30 @@ public class InventarioController {
     private final PatrimonioService service;
 
     public InventarioController(PatrimonioService service) { this.service = service; }
+
+    @GetMapping
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(summary = "Listar campanhas de inventário anual (paginado)",
+            description = "Retorna `PagedModel` HATEOAS com as campanhas de inventário filtráveis por `unidadeGestoraId` e `exercicio`. Requer permissão `patrimonio:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Página de inventários retornada com sucesso.")
+    public ResponseEntity<PagedModel<InventarioResponse>> listar(
+            @Parameter(description = "Filtrar por Unidade Gestora.") @RequestParam(required = false) Long unidadeGestoraId,
+            @Parameter(description = "Filtrar por exercício (ano).", example = "2026") @RequestParam(required = false) Integer exercicio,
+            @Parameter(description = "Página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Tamanho da página (padrão 20, máx 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação `campo,asc|desc` (ex.: `exercicio,desc`).") @RequestParam(required = false) String sort) {
+        var list = service.listarInventarios(unidadeGestoraId, exercicio);
+        var sorted = HateoasPageBuilder.sort(list, sort, java.util.Map.of(
+                "exercicio", InventarioAnual::getExercicio,
+                "dataInicio", InventarioAnual::getDataInicio,
+                "situacao", i -> i.getSituacao().name()
+        ));
+        var items = sorted.stream().map(this::toResponse).toList();
+        var q = new java.util.LinkedHashMap<String, Object>();
+        q.put("unidadeGestoraId", unidadeGestoraId);
+        q.put("exercicio", exercicio);
+        return ResponseEntity.ok(HateoasPageBuilder.toPagedModel(items, page, size, sort, q));
+    }
 
     @PostMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).CREATE)")

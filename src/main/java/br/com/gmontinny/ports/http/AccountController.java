@@ -2,6 +2,7 @@ package br.com.gmontinny.ports.http;
 
 import br.com.gmontinny.application.identity.AccountService;
 import br.com.gmontinny.application.identity.IdentityStore;
+import br.com.gmontinny.application.identity.LgpdCpfMasker;
 import br.com.gmontinny.application.storage.ArquivoStoragePort;
 import br.com.gmontinny.application.storage.MidiaService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,6 +17,7 @@ import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
@@ -53,13 +55,38 @@ public class AccountController {
 
     @GetMapping("/accounts")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal, 'accounts', T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    @Operation(tags = "Contas de Usuário", summary = "Listar contas de usuário",
-            description = "Retorna todas as contas cadastradas com links HATEOAS. Requer permissão `accounts:consultar`.")
-    @ApiResponse(responseCode = "200", description = "Lista de contas retornada com sucesso.")
-    ResponseEntity<CollectionModel<AccountResponse>> listAccounts(@AuthenticationPrincipal String callerId) {
-        var items = accounts.listAccounts().stream().map(this::toAccountResponse).toList();
-        return ResponseEntity.ok(CollectionModel.of(items,
-                linkTo(methodOn(AccountController.class).listAccounts(null)).withSelfRel()));
+    @Operation(tags = "Contas de Usuário", summary = "Listar contas de usuário (paginado + LGPD)",
+            description = "Retorna `PagedModel` HATEOAS com filtros por `busca` e `active`, ordenação e mascaramento LGPD de CPF (`***.456.789-**`) para operadores sem permissão administrativa `accounts:alterar`. Requer permissão `accounts:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Página de contas retornada com sucesso.")
+    public ResponseEntity<PagedModel<AccountResponse>> listAccounts(
+            @Parameter(description = "Busca textual (nome, e-mail ou CPF).") @RequestParam(required = false) String busca,
+            @Parameter(description = "Filtrar por status ativo (`true`/`false`).") @RequestParam(required = false) Boolean active,
+            @Parameter(description = "Página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Tamanho da página (padrão 20, máx 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação `campo,asc|desc` (ex.: `nome,asc`).", example = "nome,asc") @RequestParam(required = false) String sort,
+            @AuthenticationPrincipal String callerId) {
+        boolean maskCpf = callerId != null
+                && !accounts.allowedByNome(callerId, "accounts", AccountService.Operation.UPDATE);
+        String buscaNorm = (busca != null && !busca.isBlank()) ? busca.trim().toLowerCase(java.util.Locale.ROOT) : null;
+        var filtered = accounts.listAccounts().stream()
+                .filter(u -> active == null || u.active() == active)
+                .filter(u -> {
+                    if (buscaNorm == null) return true;
+                    return (u.nome() != null && u.nome().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm))
+                            || (u.email() != null && u.email().toLowerCase(java.util.Locale.ROOT).contains(buscaNorm))
+                            || (u.cpf() != null && u.cpf().contains(buscaNorm));
+                })
+                .toList();
+        var sorted = HateoasPageBuilder.sort(filtered, sort, java.util.Map.of(
+                "nome", IdentityStore.UserRecord::nome,
+                "email", IdentityStore.UserRecord::email,
+                "dataCadastro", IdentityStore.UserRecord::dataCadastro
+        ));
+        var items = sorted.stream().map(u -> toAccountResponse(u, maskCpf)).toList();
+        var q = new java.util.LinkedHashMap<String, Object>();
+        q.put("busca", busca);
+        q.put("active", active);
+        return ResponseEntity.ok(HateoasPageBuilder.toPagedModel(items, page, size, sort, q));
     }
 
     @PostMapping("/accounts")
@@ -475,7 +502,12 @@ public class AccountController {
     // =========================================================
 
     private AccountResponse toAccountResponse(IdentityStore.UserRecord u) {
-        var r = new AccountResponse(u.id(), u.cpf(), u.nome(), u.email(), u.imagem(),
+        return toAccountResponse(u, false);
+    }
+
+    private AccountResponse toAccountResponse(IdentityStore.UserRecord u, boolean maskCpf) {
+        String cpfOut = maskCpf ? LgpdCpfMasker.mask(u.cpf()) : u.cpf();
+        var r = new AccountResponse(u.id(), cpfOut, u.nome(), u.email(), u.imagem(),
                 u.dataCadastro(), u.active(), u.roleId(), u.roleNome(), u.version());
         r.add(linkTo(methodOn(AccountController.class).getAccount(u.id(), null)).withSelfRel());
         r.add(linkTo(methodOn(AccountController.class).changePassword(u.id(), null, null)).withRel("change-password"));

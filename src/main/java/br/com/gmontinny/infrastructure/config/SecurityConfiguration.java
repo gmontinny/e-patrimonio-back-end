@@ -45,6 +45,10 @@ public class SecurityConfiguration {
     @org.springframework.beans.factory.annotation.Autowired
     private RedisConfig.RateLimitFilter rateLimitFilter;
 
+    @Lazy
+    @org.springframework.beans.factory.annotation.Autowired
+    private br.com.gmontinny.infrastructure.observability.CorrelationIdFilter correlationIdFilter;
+
     public SecurityConfiguration() {}
 
     @Bean
@@ -58,12 +62,17 @@ public class SecurityConfiguration {
                     "/api/v1/auth/login",
                     "/api/v1/auth/refresh",
                     "/api/v1/auth/logout",
+                    "/api/v1/auth/forgot-password",
+                    "/api/v1/auth/reset-password",
+                    "/actuator/health",
+                    "/actuator/health/**",
                     "/swagger-ui.html",
                     "/swagger-ui/**",
                     "/v3/api-docs/**"
                 ).permitAll()
                 .anyRequest().authenticated()
             )
+            .addFilterBefore(correlationIdFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
             .addFilterBefore(jwtFilter(), UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(e -> e
@@ -121,6 +130,9 @@ public class SecurityConfiguration {
         }
         config.addAllowedMethod("*");
         config.addAllowedHeader("*");
+        config.addExposedHeader("X-Correlation-Id");
+        config.addExposedHeader("X-Report-Verification-Code");
+        config.addExposedHeader("Content-Disposition");
         config.setAllowCredentials(true);
         var source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);

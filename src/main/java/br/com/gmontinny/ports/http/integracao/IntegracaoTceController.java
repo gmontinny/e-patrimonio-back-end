@@ -1,8 +1,10 @@
 package br.com.gmontinny.ports.http.integracao;
 
 import br.com.gmontinny.application.integracao.IntegracaoTceService;
+import br.com.gmontinny.domain.integracao.MapeamentoDominioTce;
 import br.com.gmontinny.domain.integracao.RemessaTce;
 import br.com.gmontinny.infrastructure.integracao.TceExporterRegistry;
+import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -16,6 +18,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.PagedModel;
 import org.springframework.hateoas.RepresentationModel;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -88,6 +91,78 @@ public class IntegracaoTceController {
         var uri = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(remessa.getId()).toUri();
         return ResponseEntity.created(uri).body(toRemessaResponse(remessa));
+    }
+
+    @GetMapping("/remessas")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(summary = "Listar remessas TCE (paginado)",
+            description = "Retorna `PagedModel` HATEOAS com todas as remessas filtráveis por `enteId` e `unidadeGestoraId`, ordenáveis por `competencia`, `geradoEm` ou `status`. Requer permissão `integracao_tce:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Página de remessas retornada com sucesso.")
+    public ResponseEntity<PagedModel<RemessaResponse>> listarRemessas(
+            @Parameter(description = "Filtrar por ID do Ente.") @RequestParam(required = false) Long enteId,
+            @Parameter(description = "Filtrar por ID da Unidade Gestora.") @RequestParam(required = false) Long unidadeGestoraId,
+            @Parameter(description = "Página (0-indexed).", example = "0") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Tamanho da página (padrão 20, máx 200).", example = "20") @RequestParam(defaultValue = "20") int size,
+            @Parameter(description = "Ordenação `campo,asc|desc` (ex.: `geradoEm,desc`).") @RequestParam(required = false) String sort) {
+        var list = service.listarRemessas(enteId, unidadeGestoraId);
+        var sorted = HateoasPageBuilder.sort(list, sort, java.util.Map.of(
+                "competencia", RemessaTce::getCompetencia,
+                "geradoEm", RemessaTce::getGeradoEm,
+                "status", r -> r.getStatus().name()
+        ));
+        var items = sorted.stream().map(this::toRemessaResponse).toList();
+        var q = new java.util.LinkedHashMap<String, Object>();
+        q.put("enteId", enteId);
+        q.put("unidadeGestoraId", unidadeGestoraId);
+        return ResponseEntity.ok(HateoasPageBuilder.toPagedModel(items, page, size, sort, q));
+    }
+
+    @GetMapping("/mapeamentos")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(summary = "Listar tabela De-Para de domínios TCE",
+            description = "Lista os mapeamentos parametrizáveis entre enums internos e códigos oficiais dos Tribunais de Contas (filtrável por `tceCodigo` e `layoutVersao`). Requer permissão `integracao_tce:consultar`.")
+    @ApiResponse(responseCode = "200", description = "Lista de mapeamentos retornada com sucesso.")
+    public ResponseEntity<CollectionModel<MapeamentoResponse>> listarMapeamentos(
+            @Parameter(description = "Filtrar por código TCE (ex.: MT_APLIC).") @RequestParam(required = false) String tceCodigo,
+            @Parameter(description = "Filtrar por versão do leiaute (ex.: 2025).") @RequestParam(required = false) String layoutVersao) {
+        var items = service.listarMapeamentos(tceCodigo, layoutVersao).stream()
+                .map(this::toMapeamentoResponse).toList();
+        return ResponseEntity.ok(CollectionModel.of(items,
+                linkTo(methodOn(IntegracaoTceController.class).listarMapeamentos(tceCodigo, layoutVersao)).withSelfRel()));
+    }
+
+    @PostMapping("/mapeamentos")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).CREATE)")
+    @Operation(summary = "Criar mapeamento De-Para TCE",
+            description = "Cadastra um novo registro de tradução entre enum interno e código TCE sem necessidade de redeploy. Requer permissão `integracao_tce:inserir`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Mapeamento criado com sucesso."),
+            @ApiResponse(responseCode = "409", description = "Mapeamento já cadastrado para a chave (tceCodigo, layoutVersao, enumInterno).", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Dados inválidos.", content = @Content(mediaType = "application/problem+json"))
+    })
+    public ResponseEntity<MapeamentoResponse> criarMapeamento(@Valid @RequestBody CriarMapeamentoRequest req) {
+        var salvo = service.criarMapeamento(req.tceCodigo(), req.layoutVersao(),
+                req.enumInterno(), req.codigoTce(), req.descricao());
+        var uri = ServletUriComponentsBuilder.fromCurrentRequest()
+                .path("/{id}").buildAndExpand(salvo.getId()).toUri();
+        return ResponseEntity.created(uri).body(toMapeamentoResponse(salvo));
+    }
+
+    @PutMapping("/mapeamentos/{id}")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'integracao_tce',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
+    @Operation(summary = "Atualizar mapeamento De-Para TCE",
+            description = "Atualiza código TCE e descrição de um mapeamento existente exigindo `version`. Requer permissão `integracao_tce:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Mapeamento atualizado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Mapeamento não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "409", description = "Conflito de versão.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Dados inválidos.", content = @Content(mediaType = "application/problem+json"))
+    })
+    public ResponseEntity<MapeamentoResponse> atualizarMapeamento(
+            @Parameter(description = "ID do mapeamento.", example = "1") @PathVariable Long id,
+            @Valid @RequestBody AtualizarMapeamentoRequest req) {
+        var atualizado = service.atualizarMapeamento(id, req.codigoTce(), req.descricao(), req.version());
+        return ResponseEntity.ok(toMapeamentoResponse(atualizado));
     }
 
     @GetMapping("/remessas/{id}")
@@ -165,6 +240,46 @@ public class IntegracaoTceController {
         resp.add(linkTo(methodOn(IntegracaoTceController.class).buscarRemessa(r.getId())).withSelfRel());
         resp.add(linkTo(methodOn(IntegracaoTceController.class).listarLayouts()).withRel("layouts"));
         return resp;
+    }
+
+    private MapeamentoResponse toMapeamentoResponse(MapeamentoDominioTce m) {
+        var resp = new MapeamentoResponse(m.getId(), m.getTceCodigo(), m.getLayoutVersao(),
+                m.getEnumInterno(), m.getCodigoTce(), m.getDescricao(), m.getVersion());
+        resp.add(linkTo(methodOn(IntegracaoTceController.class)
+                .listarMapeamentos(m.getTceCodigo(), m.getLayoutVersao())).withRel("mapeamentos"));
+        return resp;
+    }
+
+    @Schema(name = "CriarMapeamentoTceRequest", description = "Dados para criação de mapeamento De-Para de domínio TCE.")
+    public record CriarMapeamentoRequest(
+            @Schema(description = "Código do adaptador TCE.", example = "MT_APLIC") @NotBlank String tceCodigo,
+            @Schema(description = "Versão do leiaute.", example = "2025") @NotBlank String layoutVersao,
+            @Schema(description = "Enum interno do sistema.", example = "Baixa.Modalidade.DOACAO") @NotBlank String enumInterno,
+            @Schema(description = "Código oficial exigido pelo TCE.", example = "02") @NotBlank String codigoTce,
+            @Schema(description = "Descrição amigável do domínio TCE.", example = "Doação formal autorizada") String descricao) {}
+
+    @Schema(name = "AtualizarMapeamentoTceRequest", description = "Dados para atualização de mapeamento De-Para TCE.")
+    public record AtualizarMapeamentoRequest(
+            @Schema(description = "Código oficial exigido pelo TCE.", example = "02") @NotBlank String codigoTce,
+            @Schema(description = "Descrição amigável do domínio TCE.", example = "Doação formal autorizada") String descricao,
+            @Schema(description = "Versão atual do registro.", example = "0") @NotNull Integer version) {}
+
+    @Schema(name = "MapeamentoTceResponse", description = "Representação HATEOAS de um mapeamento De-Para TCE.")
+    public static class MapeamentoResponse extends RepresentationModel<MapeamentoResponse> {
+        public final Long id;
+        public final String tceCodigo;
+        public final String layoutVersao;
+        public final String enumInterno;
+        public final String codigoTce;
+        public final String descricao;
+        public final int version;
+
+        public MapeamentoResponse(Long id, String tceCodigo, String layoutVersao,
+                                  String enumInterno, String codigoTce, String descricao, int version) {
+            this.id = id; this.tceCodigo = tceCodigo; this.layoutVersao = layoutVersao;
+            this.enumInterno = enumInterno; this.codigoTce = codigoTce;
+            this.descricao = descricao; this.version = version;
+        }
     }
 
     // --- DTOs ---

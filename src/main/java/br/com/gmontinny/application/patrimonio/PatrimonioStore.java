@@ -71,6 +71,7 @@ public interface PatrimonioStore {
     void updateInventario(InventarioAnual inv, int expectedVersion);
     Optional<InventarioAnual> findInventario(Long id);
     Optional<InventarioAnual> findInventarioByUgExercicio(Long ugId, int exercicio);
+    List<InventarioAnual> findAllInventarios();
     void saveItemInventario(InventarioAnual.ItemInventario item);
     List<InventarioAnual.ItemInventario> findItensByInventario(Long inventarioId);
 

@@ -49,17 +49,47 @@ public class JpaIntegracaoStore implements IntegracaoStore {
         return remessaRepo.findByEnteId(enteId).stream().map(this::toDomain).toList();
     }
 
+    @Override
+    public List<RemessaTce> findAllRemessas() {
+        return remessaRepo.findAll().stream().map(this::toDomain).toList();
+    }
+
     // --- MapeamentoDominioTce ---
 
     @Override
     public void saveMapeamento(MapeamentoDominioTce m) {
+        createMapeamento(m);
+    }
+
+    @Override
+    public MapeamentoDominioTce createMapeamento(MapeamentoDominioTce m) {
         var e = new MapeamentoDominioTceEntity();
         e.tceCodigo = m.getTceCodigo();
         e.layoutVersao = m.getLayoutVersao();
         e.enumInterno = m.getEnumInterno();
         e.codigoTce = m.getCodigoTce();
         e.descricao = m.getDescricao();
-        mapeamentoRepo.save(e);
+        var saved = mapeamentoRepo.saveAndFlush(e);
+        return toDomain(saved);
+    }
+
+    @Override
+    public MapeamentoDominioTce updateMapeamento(Long id, String codigoTce, String descricao, int expectedVersion) {
+        var e = mapeamentoRepo.findById(id)
+                .orElseThrow(() -> new br.com.gmontinny.application.patrimonio.PatrimonioService.RecursoNaoEncontrado(
+                        "mapeamento TCE não encontrado: " + id));
+        if (e.version != expectedVersion) {
+            throw new jakarta.persistence.OptimisticLockException();
+        }
+        e.codigoTce = codigoTce.trim();
+        e.descricao = descricao != null ? descricao.trim() : null;
+        var saved = mapeamentoRepo.saveAndFlush(e);
+        return toDomain(saved);
+    }
+
+    @Override
+    public Optional<MapeamentoDominioTce> findMapeamentoById(Long id) {
+        return mapeamentoRepo.findById(id).map(this::toDomain);
     }
 
     @Override
@@ -73,6 +103,11 @@ public class JpaIntegracaoStore implements IntegracaoStore {
     public List<MapeamentoDominioTce> findMapeamentosByLayout(String tceCodigo, String layoutVersao) {
         return mapeamentoRepo.findByTceCodigoAndLayoutVersao(tceCodigo, layoutVersao)
                 .stream().map(this::toDomain).toList();
+    }
+
+    @Override
+    public List<MapeamentoDominioTce> findAllMapeamentos() {
+        return mapeamentoRepo.findAll().stream().map(this::toDomain).toList();
     }
 
     // --- Mapeamento ---

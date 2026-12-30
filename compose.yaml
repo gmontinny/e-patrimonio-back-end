@@ -29,7 +29,19 @@ services:
       SILO_SECRET_KEY: ${SILO_SECRET_KEY:?Informe SILO_SECRET_KEY}
       DEPRECIACAO_LOTE_ENABLED: ${DEPRECIACAO_LOTE_ENABLED:-false}
       DEPRECIACAO_LOTE_CRON: ${DEPRECIACAO_LOTE_CRON:-0 0 2 1 * *}
+      MAIL_HOST: ${MAIL_HOST:-}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@epatrimonio.local}
+      APP_RESET_URL_BASE: ${APP_RESET_URL_BASE:-http://localhost:4200/reset-password}
       SPRING_DOCKER_COMPOSE_ENABLED: 'false'
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8080/actuator/health/readiness']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
     ports:
       - '127.0.0.1:${APP_PORT:-8080}:8080'
     depends_on:

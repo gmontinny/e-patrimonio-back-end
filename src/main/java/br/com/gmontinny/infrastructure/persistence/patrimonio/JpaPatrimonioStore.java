@@ -499,6 +499,19 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     }
 
     @Override
+    public List<InventarioAnual> findAllInventarios() {
+        return em.createQuery(
+                "select i from InventarioAnualEntity i order by i.exercicio desc, i.id desc",
+                InventarioAnualEntity.class)
+                .getResultList().stream()
+                .map(e -> new InventarioAnual(e.id, (int) e.version, e.unidadeGestoraId,
+                        e.exercicio, e.numeroPortaria,
+                        InventarioAnual.Situacao.valueOf(e.situacao),
+                        e.dataInicio, e.dataEncerramento))
+                .toList();
+    }
+
+    @Override
     public void saveItemInventario(InventarioAnual.ItemInventario item) {
         var e = new InventarioItemEntity();
         e.inventarioId = item.inventarioId();

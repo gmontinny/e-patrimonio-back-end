@@ -673,29 +673,31 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
      - `Fase15DominioTests`, `DepreciacaoLoteIT` (PostGIS + MongoDB + Redis Testcontainers), `AjusteValorContabilIT`, `BemImovelPostGisIT` (`ST_Area`, `ST_Intersects`, `ST_DWithin`) e `RelatorioJasperTests` (12 templates PDF/XLSX).
      - **Checkpoint:** **98 testes, 0 falhas**; stack Docker Compose atualizada e validada ao vivo (Swagger, `patrimonio-10/11/12`, GeoJSON e relatório de imóveis).
 
-### Fase 16 — Prontidão de Produção (Paginação HATEOAS, Observabilidade, Reset de Senha e Governança LGPD/Backup) ⏳
+### Fase 16 — Prontidão de Produção (Paginação HATEOAS, Observabilidade, Reset de Senha e Governança LGPD/Backup) ✅
 **Objetivo:** Garantir escala operacional, observabilidade, fechamento de todos os fluxos de UI e governança de dados para implantação em produção no Estado de MT e em qualquer município/UF.
 
-- **Ações:**
-  1. **Paginação Server-Side (`Pageable` + `PagedModel` HATEOAS) e Filtros Dinâmicos:**
-     - Evoluir listagens de alto volume (`GET /api/v1/patrimonio/bens`, `GET /api/v1/patrimonio/imoveis`, `GET /api/v1/accounts`, `GET /api/v1/patrimonio/bens/{bemId}/transferencias`, `GET /api/v1/integracao/tce/remessas`) para aceitar `page`, `size` (default `20`, máximo `200`), `sort` e filtros combináveis (`unidadeGestoraId`, `secretariaId`, `setorId`, `localId`, `situacao`, `contaPcasp`, `busca`), retornando `PagedModel` HATEOAS com links `first`, `prev`, `self`, `next`, `last` e metadados `page { size, totalElements, totalPages, number }`.
+- **Entregas realizadas:**
+  1. **Paginação Server-Side (`PagedModel` HATEOAS) e Filtros Dinâmicos:**
+     - Criado `ports/http/HateoasPageBuilder.java` (`page`, `size` default `20` / máx `200`, `sort`, links `first`, `prev`, `self`, `next`, `last` e metadados `page { size, totalElements, totalPages, number }`).
+     - Listagens paginadas em `PagedModel` com filtros combináveis em: `GET /api/v1/patrimonio/bens`, `GET /api/v1/patrimonio/imoveis`, `GET /api/v1/accounts`, `GET /api/v1/patrimonio/bens/{bemId}/transferencias`, `GET /api/v1/patrimonio/inventarios` e `GET /api/v1/integracao/tce/remessas`.
   2. **Observabilidade de Produção (Actuator + Prometheus + `X-Correlation-Id`):**
-     - Adicionar `spring-boot-starter-actuator` e `micrometer-registry-prometheus` no `build.gradle` (sem downgrade), expondo `/actuator/health` (liveness/readiness verificando PostgreSQL, MongoDB, Redis e Silo — público apenas para probes de infraestrutura sem vazar detalhes sensíveis) e `/actuator/prometheus` (restrito à rede interna/admin).
-     - Implementar `CorrelationIdFilter` (`OncePerRequestFilter`) propagando o cabeçalho `X-Correlation-Id` (gerando UUID quando ausente) no `MDC` de logs JSON estruturados e persistindo o mesmo `correlationId` + IP/User-Agent no `AuditEvent` do MongoDB.
-     - Adicionar `healthcheck` HTTP no serviço `app` do `compose.yaml` apontando para `/actuator/health/readiness`.
+     - `build.gradle`: adicionados `spring-boot-starter-actuator`, `micrometer-registry-prometheus` e `spring-boot-starter-mail` (sem downgrades).
+     - `application.yml` & `SecurityConfiguration`: `/actuator/health` e `/actuator/health/**` (liveness/readiness com `SiloHealthIndicator` + PostgreSQL + MongoDB + Redis) liberados para probes sem expor detalhes sensíveis; `/actuator/prometheus` restrito a acesso autenticado; CORS expondo `X-Correlation-Id`, `X-Report-Verification-Code` e `Content-Disposition`.
+     - `infrastructure/observability/CorrelationIdFilter.java`: propaga/gera UUID em `X-Correlation-Id` no header de resposta, no `MDC` de logs estruturados e no `AuditEvent` do MongoDB (`correlationId`, `clientIp`, `userAgent`).
+     - `Dockerfile` + `compose.yaml`: `curl` no JRE 25 e `healthcheck` HTTP no serviço `app` apontando para `/actuator/health/readiness`.
   3. **Recuperação Segura de Senha ("Esqueceu senha?"):**
-     - Implementar fluxo seguro sem enumeração de usuários:
-       - `POST /api/v1/auth/forgot-password` (`{ cpf }`) → gera token criptográfico de uso único armazenado no **Redis** com TTL de **15 minutos** (com rate limit estrito por IP/CPF), dispara e-mail via `spring-boot-starter-mail` (credenciais SMTP via `.env` / Vault) e retorna sempre `202 Accepted` genérico.
-       - `POST /api/v1/auth/reset-password` (`{ token, newPassword }`) → valida/consome token atomicamente no Redis, atualiza senha (incrementando `version` para invalidar JWTs antigos), revoga refresh tokens ativos e audita no MongoDB (mascarando senha/token).
+     - `PasswordResetService`, `PasswordResetMailPort`, `SmtpPasswordResetMailAdapter` e `AuthController`:
+       - `POST /api/v1/auth/forgot-password` (público, `202 Accepted` genérico sem enumeração, token criptográfico 32 bytes SHA-256 no Redis com TTL 15 min + rate limit estrito por IP/CPF + envio SMTP).
+       - `POST /api/v1/auth/reset-password` (público, `204 No Content`, consumo atômico no Redis, incremento de `version` invalidando JWTs antigos, revogação de refresh tokens e auditoria mascarada no MongoDB).
   4. **Endpoints Complementares de Gestão & Homologação XSD TCE-MT:**
-     - Expor no `InventarioController`: `GET /api/v1/patrimonio/inventarios?unidadeGestoraId=&exercicio=` (listagem paginada por UG).
-     - Expor no `IntegracaoTceController`: `GET /api/v1/integracao/tce/remessas?enteId=&unidadeGestoraId=` (listagem paginada) e CRUD de De-Para `GET/POST/PUT /api/v1/integracao/tce/mapeamentos` (permitindo atualizar tabelas de domínio TCE via tela sem redeploy).
-     - Documentar em `docs/APLIC_XSD_HOMOLOGACAO.md` o procedimento operacional de substituição do placeholder `aplic-mt-patrimonio-2025.xsd` pelo XSD oficial vigente baixado do portal do TCE-MT e alterar `AplicMtXsdValidator` para **falhar explicitamente** (sem fail-open) caso o XSD configurado esteja ausente.
-  5. **Governança LGPD, Retenção e Backup Integrado:**
-     - Implementar mascaramento opcional de CPF (ex.: `***.456.789-**`) em consultas/relatórios de perfil sem privilégio administrativo completo, preservando CPF íntegro apenas onde legalmente obrigatório (Termo de Responsabilidade, APLIC/TCE e gestão de contas).
-     - Configurar índices e política de retenção/arquivamento da coleção de auditoria no MongoDB (`timestamp`, `userId`, `recurso`, `correlationId`).
-     - Criar script documentado `scripts/backup-stack.sh` (e orientação de restore) realizando snapshot consistente de **PostgreSQL (`pg_dump`) + MongoDB (`mongodump`) + Silo (`mcli mirror` / volume `silo-data`)**.
-- **Checkpoint:** Listagens paginadas em `PagedModel` HATEOAS, `/actuator/health` + métricas + `X-Correlation-Id` propagado até o MongoDB, fluxo `forgot-password`/`reset-password` testado, listagens de inventários/remessas/De-Para TCE disponíveis no Swagger, `AplicMtXsdValidator` estrito, script de backup validado e **zero downgrades**.
+     - `InventarioController`: `GET /api/v1/patrimonio/inventarios` (paginado + filtros `unidadeGestoraId`/`exercicio`).
+     - `IntegracaoTceController`: `GET /api/v1/integracao/tce/remessas` (paginado + `enteId`/`unidadeGestoraId`) e CRUD De-Para `GET/POST/PUT /api/v1/integracao/tce/mapeamentos`.
+     - `AplicMtXsdValidator`: alterado para **modo estrito (sem fail-open)** falhando com `XsdValidationException` caso o XSD esteja ausente; procedimento operacional documentado em `docs/APLIC_XSD_HOMOLOGACAO.md`.
+  5. **Governança LGPD, Índices MongoDB e Backup Integrado:**
+     - `LgpdCpfMasker`: mascaramento `***.456.789-**` em consultas de contas para operadores sem `accounts:alterar` e no rodapé de relatórios, preservando CPF íntegro onde legalmente obrigatório (Termo de Responsabilidade, APLIC/TCE e gestão administrativa).
+     - `MongoAuditIndexConfig`: criação automática de índices em `audit_events` (`timestamp`, `userId`, `recurso`, `correlationId`).
+     - `scripts/backup-stack.sh`: snapshot consistente de PostgreSQL (`pg_dump`), MongoDB (`mongodump`) e Silo (`silo-data`) com `SHA256SUMS` e instruções de restore.
+  6. **Checkpoint:** **104 testes, 0 falhas**; Docker Compose (`app` healthy via `/actuator/health/readiness`) validado ao vivo com Swagger completo, `PagedModel` HAL, `X-Correlation-Id`, `forgot-password`/`reset-password`, `mapeamentos` e `/actuator/health`.
 
 ---
 
