@@ -8,7 +8,11 @@ import jakarta.persistence.OptimisticLockException;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,8 +21,54 @@ import java.util.Optional;
 public class JpaPatrimonioStore implements PatrimonioStore {
 
     private final EntityManager em;
+    private volatile Boolean postgresCache;
 
     public JpaPatrimonioStore(EntityManager em) { this.em = em; }
+
+    private boolean isPostgreSql() {
+        Boolean cached = postgresCache;
+        if (cached != null) return cached;
+        boolean pg = em.unwrap(org.hibernate.Session.class).doReturningWork(conn ->
+                conn.getMetaData().getDatabaseProductName().toLowerCase().contains("postgresql"));
+        postgresCache = pg;
+        return pg;
+    }
+
+    private void syncBemGeom(String bemId, CoordenadaGeografica coord) {
+        if (!isPostgreSql()) return;
+        if (coord != null) {
+            em.createNativeQuery(
+                    "UPDATE bem_patrimonial SET geom = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326) WHERE id = :id")
+                    .setParameter("lon", coord.longitude())
+                    .setParameter("lat", coord.latitude())
+                    .setParameter("id", bemId)
+                    .executeUpdate();
+        } else {
+            em.createNativeQuery("UPDATE bem_patrimonial SET geom = NULL WHERE id = :id")
+                    .setParameter("id", bemId)
+                    .executeUpdate();
+        }
+    }
+
+    private void syncTransferenciaGeom(Long id, CoordenadaGeografica origem, CoordenadaGeografica destino) {
+        if (!isPostgreSql()) return;
+        if (origem != null) {
+            em.createNativeQuery(
+                    "UPDATE transferencia_bem SET geom_origem = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326) WHERE id = :id")
+                    .setParameter("lon", origem.longitude())
+                    .setParameter("lat", origem.latitude())
+                    .setParameter("id", id)
+                    .executeUpdate();
+        }
+        if (destino != null) {
+            em.createNativeQuery(
+                    "UPDATE transferencia_bem SET geom_destino = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326) WHERE id = :id")
+                    .setParameter("lon", destino.longitude())
+                    .setParameter("lat", destino.latitude())
+                    .setParameter("id", id)
+                    .executeUpdate();
+        }
+    }
 
     // --- BemPatrimonial ---
 
@@ -52,6 +102,7 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         copyToEntity(bem, e);
         em.persist(e);
         em.flush();
+        syncBemGeom(bem.getId(), bem.getCoordenada());
     }
 
     @Override
@@ -59,6 +110,8 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         var e = require(em.find(BemPatrimonialEntity.class, bem.getId()));
         if (e.version != expectedVersion) throw new OptimisticLockException();
         copyToEntity(bem, e);
+        em.flush();
+        syncBemGeom(bem.getId(), bem.getCoordenada());
     }
 
     @Override
@@ -76,6 +129,7 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         copyToEntity(t, e);
         em.persist(e);
         em.flush();
+        syncTransferenciaGeom(e.id, t.getCoordenadaOrigem(), t.getCoordenadaDestino());
     }
 
     @Override
@@ -515,7 +569,7 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     private BemPatrimonial toDomain(BemPatrimonialEntity e) {
         var coord = (e.coordenadaLat != null && e.coordenadaLon != null)
                 ? new CoordenadaGeografica(e.coordenadaLat, e.coordenadaLon) : null;
-        return new BemPatrimonial(e.id, (int) e.version, e.serial,
+        var bem = new BemPatrimonial(e.id, (int) e.version, e.serial,
                 BemPatrimonial.Situacao.valueOf(e.situacao),
                 e.statusBaixa, e.observacao, e.imagem,
                 e.materialId, e.modeloId, e.fornecedorId, e.localId, coord,
@@ -524,6 +578,10 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 e.dataAquisicao, e.numeroEmpenho, e.notaFiscal, e.processoAdministrativo,
                 e.estadoConservacao != null ? BemPatrimonial.EstadoConservacao.valueOf(e.estadoConservacao) : null,
                 e.depreciavel);
+        if (e.classificacaoInservibilidade != null) {
+            bem.classificarInservibilidade(BemPatrimonial.ClassificacaoInservibilidade.valueOf(e.classificacaoInservibilidade));
+        }
+        return bem;
     }
 
     private void copyToEntity(BemPatrimonial b, BemPatrimonialEntity e) {
@@ -634,5 +692,287 @@ public class JpaPatrimonioStore implements PatrimonioStore {
                 e.getDescricao(), e.getObjectKey(), e.getNomeOriginal(),
                 e.getContentType(), e.getTamanhoBytes(), e.getSha256(),
                 e.getUploadedBy(), e.getUploadedAt());
+    }
+
+    // --- Fase 15: Tabela Depreciação Padrão ---
+
+    @Override
+    public TabelaDepreciacaoPadrao saveTabelaDepreciacao(TabelaDepreciacaoPadrao t) {
+        var e = new TabelaDepreciacaoPadraoEntity();
+        e.setEnteId(t.getEnteId());
+        e.setContaPcasp(t.getContaPcasp());
+        e.setVidaUtilMeses(t.getVidaUtilMeses());
+        e.setPercentualResidual(t.getPercentualResidual());
+        e.setDepreciavel(t.isDepreciavel());
+        em.persist(e);
+        em.flush();
+        return toDomainTabelaDep(e);
+    }
+
+    @Override
+    public TabelaDepreciacaoPadrao updateTabelaDepreciacao(TabelaDepreciacaoPadrao t, int expectedVersion) {
+        var e = em.find(TabelaDepreciacaoPadraoEntity.class, t.getId());
+        if (e == null) throw new IllegalArgumentException("parâmetro padrão de depreciação não encontrado");
+        if (e.getVersion() != expectedVersion) throw new OptimisticLockException();
+        e.setVidaUtilMeses(t.getVidaUtilMeses());
+        e.setPercentualResidual(t.getPercentualResidual());
+        e.setDepreciavel(t.isDepreciavel());
+        em.flush();
+        return toDomainTabelaDep(e);
+    }
+
+    @Override
+    public Optional<TabelaDepreciacaoPadrao> findTabelaDepreciacao(Long enteId, String contaPcasp) {
+        return em.createQuery(
+                "select t from TabelaDepreciacaoPadraoEntity t where t.enteId = :enteId and t.contaPcasp = :pcasp",
+                TabelaDepreciacaoPadraoEntity.class)
+                .setParameter("enteId", enteId)
+                .setParameter("pcasp", contaPcasp)
+                .getResultStream().findFirst().map(this::toDomainTabelaDep);
+    }
+
+    @Override
+    public List<TabelaDepreciacaoPadrao> findAllTabelasDepreciacao(Long enteId) {
+        if (enteId != null) {
+            return em.createQuery(
+                    "select t from TabelaDepreciacaoPadraoEntity t where t.enteId = :enteId order by t.contaPcasp asc",
+                    TabelaDepreciacaoPadraoEntity.class)
+                    .setParameter("enteId", enteId)
+                    .getResultList().stream().map(this::toDomainTabelaDep).toList();
+        }
+        return em.createQuery(
+                "select t from TabelaDepreciacaoPadraoEntity t order by t.enteId asc, t.contaPcasp asc",
+                TabelaDepreciacaoPadraoEntity.class)
+                .getResultList().stream().map(this::toDomainTabelaDep).toList();
+    }
+
+    private TabelaDepreciacaoPadrao toDomainTabelaDep(TabelaDepreciacaoPadraoEntity e) {
+        return new TabelaDepreciacaoPadrao(e.getId(), (int) e.getVersion(), e.getEnteId(),
+                e.getContaPcasp(), e.getVidaUtilMeses(), e.getPercentualResidual(), e.isDepreciavel());
+    }
+
+    // --- Fase 15: Ajuste Valor Contábil (Reavaliação / Impairment) ---
+
+    @Override
+    public AjusteValorContabil saveAjusteValor(AjusteValorContabil a) {
+        var e = new AjusteValorContabilEntity();
+        e.setBemId(a.getBemId());
+        e.setTipo(a.getTipo().name());
+        e.setDataEvento(a.getDataEvento());
+        e.setValorContabilAnterior(a.getValorContabilAnterior());
+        e.setValorNovo(a.getValorNovo());
+        e.setDiferenca(a.getDiferenca());
+        e.setNovaVidaUtilMeses(a.getNovaVidaUtilMeses());
+        e.setNovoValorResidual(a.getNovoValorResidual());
+        e.setProcessoAdministrativo(a.getProcessoAdministrativo());
+        e.setLaudoAvaliacao(a.getLaudoAvaliacao());
+        e.setResponsavelTecnico(a.getResponsavelTecnico());
+        e.setUsuarioId(a.getUsuarioId());
+        e.setCriadoEm(a.getCriadoEm());
+        em.persist(e);
+        em.flush();
+        return toDomainAjuste(e);
+    }
+
+    @Override
+    public List<AjusteValorContabil> findAjustesByBem(String bemId) {
+        return em.createQuery(
+                "select a from AjusteValorContabilEntity a where a.bemId = :bemId order by a.dataEvento asc, a.id asc",
+                AjusteValorContabilEntity.class)
+                .setParameter("bemId", bemId)
+                .getResultList().stream().map(this::toDomainAjuste).toList();
+    }
+
+    @Override
+    public List<AjusteValorContabil> findAllAjustesValor() {
+        return em.createQuery(
+                "select a from AjusteValorContabilEntity a order by a.dataEvento asc, a.id asc",
+                AjusteValorContabilEntity.class)
+                .getResultList().stream().map(this::toDomainAjuste).toList();
+    }
+
+    private AjusteValorContabil toDomainAjuste(AjusteValorContabilEntity e) {
+        return new AjusteValorContabil(e.getId(), (int) e.getVersion(), e.getBemId(),
+                AjusteValorContabil.Tipo.valueOf(e.getTipo()), e.getDataEvento(),
+                e.getValorContabilAnterior(), e.getValorNovo(), e.getDiferenca(),
+                e.getNovaVidaUtilMeses(), e.getNovoValorResidual(),
+                e.getProcessoAdministrativo(), e.getLaudoAvaliacao(),
+                e.getResponsavelTecnico(), e.getUsuarioId(), e.getCriadoEm());
+    }
+
+    // --- Fase 15: Bens Imóveis + PostGIS MultiPolygon ---
+
+    @Override
+    public BemImovel saveImovel(BemImovel imovel) {
+        var e = new BemImovelEntity();
+        copyImovelToEntity(imovel, e);
+        em.persist(e);
+        em.flush();
+        if (imovel.getGeometriaGeoJson() != null && !imovel.getGeometriaGeoJson().isBlank()) {
+            return updateImovelGeometria(imovel.getBemId(), imovel.getGeometriaGeoJson());
+        }
+        return toDomainImovel(e);
+    }
+
+    @Override
+    public BemImovel updateImovel(BemImovel imovel, int expectedVersion) {
+        var e = em.find(BemImovelEntity.class, imovel.getBemId());
+        if (e == null) throw new IllegalArgumentException("bem imóvel não encontrado: " + imovel.getBemId());
+        if (e.getVersion() != expectedVersion) throw new OptimisticLockException();
+        copyImovelToEntity(imovel, e);
+        em.flush();
+        if (imovel.getGeometriaGeoJson() != null && !imovel.getGeometriaGeoJson().isBlank()) {
+            return updateImovelGeometria(imovel.getBemId(), imovel.getGeometriaGeoJson());
+        }
+        return toDomainImovel(e);
+    }
+
+    @Override
+    public Optional<BemImovel> findImovel(String bemId) {
+        return Optional.ofNullable(em.find(BemImovelEntity.class, bemId)).map(this::toDomainImovel);
+    }
+
+    @Override
+    public List<BemImovel> findAllImoveis() {
+        return em.createQuery("select i from BemImovelEntity i order by i.bemId asc", BemImovelEntity.class)
+                .getResultList().stream().map(this::toDomainImovel).toList();
+    }
+
+    @Override
+    public BemImovel updateImovelGeometria(String bemId, String geoJson) {
+        var e = em.find(BemImovelEntity.class, bemId);
+        if (e == null) throw new IllegalArgumentException("bem imóvel não encontrado: " + bemId);
+        e.setGeometriaGeoJson(geoJson);
+        if (isPostgreSql()) {
+            Boolean valid = (Boolean) em.createNativeQuery(
+                    "SELECT ST_IsValid(ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)))")
+                    .setParameter("geojson", geoJson)
+                    .getSingleResult();
+            if (!Boolean.TRUE.equals(valid)) {
+                throw new IllegalArgumentException("Geometria GeoJSON inválida segundo PostGIS ST_IsValid.");
+            }
+            em.createNativeQuery(
+                    "UPDATE bem_imovel SET geom = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326)), " +
+                    "area_geodesica_m2 = ROUND(CAST(ST_Area(ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326))::geography) AS numeric), 2), " +
+                    "geometria_geojson = ST_AsGeoJSON(ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(:geojson), 4326))) " +
+                    "WHERE bem_id = :bemId")
+                    .setParameter("geojson", geoJson)
+                    .setParameter("bemId", bemId)
+                    .executeUpdate();
+            em.flush();
+            em.refresh(e);
+        } else {
+            em.flush();
+        }
+        return toDomainImovel(e);
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<SobreposicaoImovel> findSobreposicoesImovel(String bemId) {
+        if (!isPostgreSql()) {
+            return List.of();
+        }
+        List<Object[]> rows = em.createNativeQuery(
+                "SELECT b.bem_id, b.matricula_cartorio, b.endereco_completo, " +
+                "ROUND(CAST(ST_Area(ST_Intersection(a.geom, b.geom)::geography) AS numeric), 2) AS area_intersecao " +
+                "FROM bem_imovel a " +
+                "JOIN bem_imovel b ON b.bem_id <> a.bem_id " +
+                "WHERE a.bem_id = :bemId " +
+                "AND a.geom IS NOT NULL AND b.geom IS NOT NULL " +
+                "AND (ST_Intersects(a.geom, b.geom) OR ST_Overlaps(a.geom, b.geom)) " +
+                "AND ST_Area(ST_Intersection(a.geom, b.geom)::geography) > 0.01 " +
+                "ORDER BY area_intersecao DESC")
+                .setParameter("bemId", bemId)
+                .getResultList();
+        List<SobreposicaoImovel> result = new ArrayList<>();
+        for (Object[] r : rows) {
+            result.add(new SobreposicaoImovel(
+                    (String) r[0],
+                    (String) r[1],
+                    (String) r[2],
+                    r[3] != null ? new BigDecimal(r[3].toString()).setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO));
+        }
+        return result;
+    }
+
+    @Override
+    public void updateBemDepreciavel(String bemId, boolean depreciavel) {
+        var e = require(em.find(BemPatrimonialEntity.class, bemId));
+        e.depreciavel = depreciavel;
+        em.flush();
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<BemProximo> findBensProximos(double lat, double lon, double raioMetros) {
+        if (isPostgreSql()) {
+            List<Object[]> rows = em.createNativeQuery(
+                    "SELECT b.id, ST_Distance(b.geom::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) AS dist " +
+                    "FROM bem_patrimonial b " +
+                    "WHERE b.geom IS NOT NULL " +
+                    "AND ST_DWithin(b.geom::geography, ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography, :raio) " +
+                    "ORDER BY dist ASC")
+                    .setParameter("lon", lon)
+                    .setParameter("lat", lat)
+                    .setParameter("raio", raioMetros)
+                    .getResultList();
+            List<BemProximo> result = new ArrayList<>();
+            for (Object[] r : rows) {
+                findBem((String) r[0]).ifPresent(b -> result.add(new BemProximo(b, ((Number) r[1]).doubleValue())));
+            }
+            return result;
+        }
+        // Fallback Haversine para testes H2
+        return findAllBens().stream()
+                .filter(b -> b.getCoordenada() != null)
+                .map(b -> new BemProximo(b, haversineMetros(lat, lon, b.getCoordenada().latitude(), b.getCoordenada().longitude())))
+                .filter(bp -> bp.distanciaMetros() <= raioMetros)
+                .sorted(Comparator.comparingDouble(BemProximo::distanciaMetros))
+                .toList();
+    }
+
+    private static double haversineMetros(double lat1, double lon1, double lat2, double lon2) {
+        double r = 6371000.0;
+        double dLat = Math.toRadians(lat2 - lat1);
+        double dLon = Math.toRadians(lon2 - lon1);
+        double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+                + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
+                * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        return r * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private void copyImovelToEntity(BemImovel i, BemImovelEntity e) {
+        e.setBemId(i.getBemId());
+        e.setTipoImovel(i.getTipoImovel().name());
+        e.setMatriculaCartorio(i.getMatriculaCartorio());
+        e.setCartorioRegistro(i.getCartorioRegistro());
+        e.setComarca(i.getComarca());
+        e.setInscricaoImobiliaria(i.getInscricaoImobiliaria());
+        e.setCodigoCar(i.getCodigoCar());
+        e.setCodigoSigef(i.getCodigoSigef());
+        e.setSituacaoFundiaria(i.getSituacaoFundiaria().name());
+        e.setEnderecoCompleto(i.getEnderecoCompleto());
+        e.setMunicipioIbge(i.getMunicipioIbge());
+        e.setAreaTerrenoM2(i.getAreaTerrenoM2());
+        e.setAreaConstruidaM2(i.getAreaConstruidaM2());
+        if (i.getAreaGeodesicaM2() != null) {
+            e.setAreaGeodesicaM2(i.getAreaGeodesicaM2());
+        }
+        if (i.getGeometriaGeoJson() != null) {
+            e.setGeometriaGeoJson(i.getGeometriaGeoJson());
+        }
+    }
+
+    private BemImovel toDomainImovel(BemImovelEntity e) {
+        return new BemImovel(
+                e.getBemId(), (int) e.getVersion(),
+                BemImovel.TipoImovel.valueOf(e.getTipoImovel()),
+                e.getMatriculaCartorio(), e.getCartorioRegistro(), e.getComarca(),
+                e.getInscricaoImobiliaria(), e.getCodigoCar(), e.getCodigoSigef(),
+                BemImovel.SituacaoFundiaria.valueOf(e.getSituacaoFundiaria()),
+                e.getEnderecoCompleto(), e.getMunicipioIbge(),
+                e.getAreaTerrenoM2(), e.getAreaConstruidaM2(), e.getAreaGeodesicaM2(),
+                e.getGeometriaGeoJson());
     }
 }

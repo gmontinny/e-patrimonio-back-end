@@ -265,6 +265,7 @@ public final class RelatorioDtos {
         private final String contaPcasp;
         private final int quantidadeBens;
         private final BigDecimal valorAquisicaoTotal;
+        private final BigDecimal ajustesValorTotal;
         private final BigDecimal depreciacaoPeriodoTotal;
         private final BigDecimal depreciacaoAcumuladaTotal;
         private final BigDecimal valorContabilLiquidoTotal;
@@ -272,9 +273,17 @@ public final class RelatorioDtos {
         public DepreciacaoPcaspRow(String contaPcasp, int quantidadeBens, BigDecimal valorAquisicaoTotal,
                                    BigDecimal depreciacaoPeriodoTotal, BigDecimal depreciacaoAcumuladaTotal,
                                    BigDecimal valorContabilLiquidoTotal) {
+            this(contaPcasp, quantidadeBens, valorAquisicaoTotal, BigDecimal.ZERO,
+                    depreciacaoPeriodoTotal, depreciacaoAcumuladaTotal, valorContabilLiquidoTotal);
+        }
+
+        public DepreciacaoPcaspRow(String contaPcasp, int quantidadeBens, BigDecimal valorAquisicaoTotal,
+                                   BigDecimal ajustesValorTotal, BigDecimal depreciacaoPeriodoTotal,
+                                   BigDecimal depreciacaoAcumuladaTotal, BigDecimal valorContabilLiquidoTotal) {
             this.contaPcasp = contaPcasp;
             this.quantidadeBens = quantidadeBens;
             this.valorAquisicaoTotal = valorAquisicaoTotal != null ? valorAquisicaoTotal : BigDecimal.ZERO;
+            this.ajustesValorTotal = ajustesValorTotal != null ? ajustesValorTotal : BigDecimal.ZERO;
             this.depreciacaoPeriodoTotal = depreciacaoPeriodoTotal != null ? depreciacaoPeriodoTotal : BigDecimal.ZERO;
             this.depreciacaoAcumuladaTotal = depreciacaoAcumuladaTotal != null ? depreciacaoAcumuladaTotal : BigDecimal.ZERO;
             this.valorContabilLiquidoTotal = valorContabilLiquidoTotal != null ? valorContabilLiquidoTotal : BigDecimal.ZERO;
@@ -283,9 +292,50 @@ public final class RelatorioDtos {
         public String getContaPcasp() { return contaPcasp; }
         public int getQuantidadeBens() { return quantidadeBens; }
         public BigDecimal getValorAquisicaoTotal() { return valorAquisicaoTotal; }
+        public BigDecimal getAjustesValorTotal() { return ajustesValorTotal; }
         public BigDecimal getDepreciacaoPeriodoTotal() { return depreciacaoPeriodoTotal; }
         public BigDecimal getDepreciacaoAcumuladaTotal() { return depreciacaoAcumuladaTotal; }
         public BigDecimal getValorContabilLiquidoTotal() { return valorContabilLiquidoTotal; }
+    }
+
+    public static class ImovelRow {
+        private final String bemId;
+        private final String tipoImovel;
+        private final String matriculaCartorio;
+        private final String comarca;
+        private final String situacaoFundiaria;
+        private final String enderecoCompleto;
+        private final BigDecimal areaTerrenoM2;
+        private final BigDecimal areaConstruidaM2;
+        private final BigDecimal areaGeodesicaM2;
+        private final BigDecimal valorContabil;
+
+        public ImovelRow(String bemId, String tipoImovel, String matriculaCartorio, String comarca,
+                         String situacaoFundiaria, String enderecoCompleto,
+                         BigDecimal areaTerrenoM2, BigDecimal areaConstruidaM2,
+                         BigDecimal areaGeodesicaM2, BigDecimal valorContabil) {
+            this.bemId = bemId;
+            this.tipoImovel = tipoImovel;
+            this.matriculaCartorio = matriculaCartorio;
+            this.comarca = comarca;
+            this.situacaoFundiaria = situacaoFundiaria;
+            this.enderecoCompleto = enderecoCompleto;
+            this.areaTerrenoM2 = areaTerrenoM2 != null ? areaTerrenoM2 : BigDecimal.ZERO;
+            this.areaConstruidaM2 = areaConstruidaM2 != null ? areaConstruidaM2 : BigDecimal.ZERO;
+            this.areaGeodesicaM2 = areaGeodesicaM2 != null ? areaGeodesicaM2 : BigDecimal.ZERO;
+            this.valorContabil = valorContabil != null ? valorContabil : BigDecimal.ZERO;
+        }
+
+        public String getBemId() { return bemId; }
+        public String getTipoImovel() { return tipoImovel; }
+        public String getMatriculaCartorio() { return matriculaCartorio; }
+        public String getComarca() { return comarca; }
+        public String getSituacaoFundiaria() { return situacaoFundiaria; }
+        public String getEnderecoCompleto() { return enderecoCompleto; }
+        public BigDecimal getAreaTerrenoM2() { return areaTerrenoM2; }
+        public BigDecimal getAreaConstruidaM2() { return areaConstruidaM2; }
+        public BigDecimal getAreaGeodesicaM2() { return areaGeodesicaM2; }
+        public BigDecimal getValorContabil() { return valorContabil; }
     }
 
     public static class InventarioItemRow {

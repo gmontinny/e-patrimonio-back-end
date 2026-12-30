@@ -650,3 +650,208 @@ databaseChangeLog:
             columns:
               - column:
                   name: bem_id
+
+  - changeSet:
+      id: patrimonio-10
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: tabela_depreciacao_padrao
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: ente_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    references: ente(id)
+                    foreignKeyName: fk_tab_dep_ente
+              - column:
+                  name: conta_pcasp
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: vida_util_meses
+                  type: integer
+                  constraints: { nullable: false }
+              - column:
+                  name: percentual_residual
+                  type: numeric(5,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: depreciavel
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints: { nullable: false }
+        - addUniqueConstraint:
+            tableName: tabela_depreciacao_padrao
+            columnNames: ente_id, conta_pcasp
+            constraintName: uq_tab_dep_ente_pcasp
+
+  - changeSet:
+      id: patrimonio-11
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: ajuste_valor_contabil
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_ajuste_valor_bem
+              - column:
+                  name: tipo
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: data_evento
+                  type: date
+                  constraints: { nullable: false }
+              - column:
+                  name: valor_contabil_anterior
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: valor_novo
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: diferenca
+                  type: numeric(15,2)
+                  constraints: { nullable: false }
+              - column:
+                  name: nova_vida_util_meses
+                  type: integer
+              - column:
+                  name: novo_valor_residual
+                  type: numeric(15,2)
+              - column:
+                  name: processo_administrativo
+                  type: varchar(100)
+                  constraints: { nullable: false }
+              - column:
+                  name: laudo_avaliacao
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: responsavel_tecnico
+                  type: varchar(150)
+                  constraints: { nullable: false }
+              - column:
+                  name: usuario_id
+                  type: varchar(36)
+                  constraints: { nullable: false }
+              - column:
+                  name: criado_em
+                  type: timestamp
+                  constraints: { nullable: false }
+        - createIndex:
+            tableName: ajuste_valor_contabil
+            indexName: idx_ajuste_valor_bem_id
+            columns:
+              - column:
+                  name: bem_id
+
+  - changeSet:
+      id: patrimonio-12
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: bem_imovel
+            columns:
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_bem_imovel_bem
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: tipo_imovel
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: matricula_cartorio
+                  type: varchar(60)
+              - column:
+                  name: cartorio_registro
+                  type: varchar(150)
+              - column:
+                  name: comarca
+                  type: varchar(100)
+              - column:
+                  name: inscricao_imobiliaria
+                  type: varchar(60)
+              - column:
+                  name: codigo_car
+                  type: varchar(80)
+              - column:
+                  name: codigo_sigef
+                  type: varchar(80)
+              - column:
+                  name: situacao_fundiaria
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: endereco_completo
+                  type: varchar(300)
+                  constraints: { nullable: false }
+              - column:
+                  name: municipio_ibge
+                  type: varchar(10)
+              - column:
+                  name: area_terreno_m2
+                  type: numeric(15,2)
+              - column:
+                  name: area_construida_m2
+                  type: numeric(15,2)
+              - column:
+                  name: area_geodesica_m2
+                  type: numeric(15,2)
+              - column:
+                  name: geometria_geojson
+                  type: varchar(100000)
+
+  - changeSet:
+      id: patrimonio-12-pg
+      author: gmontinny
+      dbms: postgresql
+      changes:
+        - addColumn:
+            tableName: bem_imovel
+            columns:
+              - column:
+                  name: geom
+                  type: geometry(MultiPolygon,4326)
+        - sql:
+            sql: >
+              CREATE INDEX IF NOT EXISTS idx_bem_imovel_geom
+                ON bem_imovel USING GIST (geom);

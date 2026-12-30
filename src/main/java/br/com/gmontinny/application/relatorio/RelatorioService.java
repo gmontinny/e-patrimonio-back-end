@@ -395,6 +395,8 @@ public class RelatorioService {
         List<LancamentoDepreciacao> todosLancamentos = patrimonioStore.findAllLancamentosDepreciacao();
         Map<String, List<LancamentoDepreciacao>> lancPorBem = todosLancamentos.stream()
                 .collect(Collectors.groupingBy(LancamentoDepreciacao::getBemId));
+        Map<String, List<AjusteValorContabil>> ajustesPorBem = patrimonioStore.findAllAjustesValor().stream()
+                .collect(Collectors.groupingBy(AjusteValorContabil::getBemId));
 
         Map<String, List<BemPatrimonial>> porConta = bens.stream()
                 .collect(Collectors.groupingBy(
@@ -404,6 +406,7 @@ public class RelatorioService {
         List<DepreciacaoPcaspRow> rows = new ArrayList<>();
         for (var entry : porConta.entrySet()) {
             BigDecimal aquisicao = BigDecimal.ZERO;
+            BigDecimal ajustesTotal = BigDecimal.ZERO;
             BigDecimal periodo = BigDecimal.ZERO;
             BigDecimal acumulada = BigDecimal.ZERO;
             BigDecimal liquido = BigDecimal.ZERO;
@@ -412,6 +415,15 @@ public class RelatorioService {
                 ParametroDepreciacao p = paramsPorBem.get(bem.getId());
                 if (p != null) {
                     aquisicao = aquisicao.add(p.getValorAquisicao());
+                }
+                List<AjusteValorContabil> ajs = ajustesPorBem.getOrDefault(bem.getId(), List.of());
+                AjusteValorContabil ultimoAj = null;
+                for (AjusteValorContabil aj : ajs) {
+                    if (competencia == null || competencia.isBlank()
+                            || java.time.YearMonth.from(aj.getDataEvento()).toString().compareTo(competencia.trim()) <= 0) {
+                        ajustesTotal = ajustesTotal.add(aj.getDiferenca());
+                        ultimoAj = aj;
+                    }
                 }
                 List<LancamentoDepreciacao> ls = lancPorBem.getOrDefault(bem.getId(), List.of());
                 LancamentoDepreciacao ref = null;
@@ -431,13 +443,19 @@ public class RelatorioService {
                 }
                 if (ref != null) {
                     acumulada = acumulada.add(ref.getDepreciacaoAcumulada());
-                    liquido = liquido.add(ref.getValorContabilLiquido());
+                    if (ultimoAj != null && !java.time.YearMonth.from(ultimoAj.getDataEvento()).isBefore(ref.getCompetencia())) {
+                        liquido = liquido.add(ultimoAj.getValorNovo());
+                    } else {
+                        liquido = liquido.add(ref.getValorContabilLiquido());
+                    }
+                } else if (ultimoAj != null) {
+                    liquido = liquido.add(ultimoAj.getValorNovo());
                 } else if (p != null) {
                     liquido = liquido.add(p.getValorAquisicao());
                 }
             }
             rows.add(new DepreciacaoPcaspRow(
-                    entry.getKey(), entry.getValue().size(), aquisicao, periodo, acumulada, liquido));
+                    entry.getKey(), entry.getValue().size(), aquisicao, ajustesTotal, periodo, acumulada, liquido));
         }
 
         List<String> filtros = new ArrayList<>();
@@ -446,11 +464,47 @@ public class RelatorioService {
 
         Map<String, Object> params = baseParams(
                 "Demonstrativo Contábil de Depreciação por Conta PCASP",
-                "Conciliação patrimonial NBC TSP 07 / MCASP para integração FIPLAN e APLIC/TCE-MT",
+                "Conciliação patrimonial NBC TSP 07 / MCASP (inclui Reavaliações e Impairment) para FIPLAN e APLIC/TCE-MT",
                 unidadeGestoraId, null, filtros, usuarioId);
         params.put("COMPETENCIA_REF", competencia != null && !competencia.isBlank() ? competencia : "Acumulado Geral");
 
         return renderizar("depreciacao-pcasp", params, rows, formato, "depreciacao-pcasp");
+    }
+
+    @Auditable(operacao = "EMITIR_RELATORIO", recurso = "relatorios")
+    public RelatorioGerado gerarImoveisAnalitico(String tipoImovel, String situacaoFundiaria,
+                                                 FormatoRelatorio formato, String usuarioId) {
+        Map<String, BigDecimal> valores = carregarValorContabilPorBem();
+        List<BemImovel> imoveis = patrimonioStore.findAllImoveis().stream()
+                .filter(i -> tipoImovel == null || tipoImovel.isBlank()
+                        || i.getTipoImovel().name().equalsIgnoreCase(tipoImovel.trim()))
+                .filter(i -> situacaoFundiaria == null || situacaoFundiaria.isBlank()
+                        || i.getSituacaoFundiaria().name().equalsIgnoreCase(situacaoFundiaria.trim()))
+                .toList();
+
+        List<ImovelRow> rows = imoveis.stream().map(i -> new ImovelRow(
+                i.getBemId(),
+                i.getTipoImovel().name(),
+                nvl(i.getMatriculaCartorio(), "-"),
+                nvl(i.getComarca(), "-"),
+                i.getSituacaoFundiaria().name(),
+                i.getEnderecoCompleto(),
+                i.getAreaTerrenoM2(),
+                i.getAreaConstruidaM2(),
+                i.getAreaGeodesicaM2(),
+                valores.getOrDefault(i.getBemId(), BigDecimal.ZERO)
+        )).toList();
+
+        List<String> filtros = new ArrayList<>();
+        if (tipoImovel != null && !tipoImovel.isBlank()) filtros.add("Tipo=" + tipoImovel.toUpperCase());
+        if (situacaoFundiaria != null && !situacaoFundiaria.isBlank()) filtros.add("Situação=" + situacaoFundiaria.toUpperCase());
+
+        Map<String, Object> params = baseParams(
+                "Relatório Analítico de Bens Imóveis Georreferenciados",
+                "Patrimônio imobiliário público com matrícula, situação fundiária, áreas escriturada/geodésica e valor contábil",
+                null, null, filtros, usuarioId);
+
+        return renderizar("imoveis-analitico", params, rows, formato, "imoveis-analitico");
     }
 
     @Auditable(operacao = "EMITIR_RELATORIO", recurso = "relatorios")
@@ -575,8 +629,17 @@ public class RelatorioService {
         for (ParametroDepreciacao p : patrimonioStore.findAllParametrosDepreciacao()) {
             valores.put(p.getBemId(), p.getValorAquisicao());
         }
+        Map<String, java.time.YearMonth> ultimaComp = new HashMap<>();
         for (LancamentoDepreciacao l : patrimonioStore.findAllLancamentosDepreciacao()) {
             valores.put(l.getBemId(), l.getValorContabilLiquido());
+            ultimaComp.put(l.getBemId(), l.getCompetencia());
+        }
+        for (AjusteValorContabil aj : patrimonioStore.findAllAjustesValor()) {
+            java.time.YearMonth compAj = java.time.YearMonth.from(aj.getDataEvento());
+            java.time.YearMonth compLanc = ultimaComp.get(aj.getBemId());
+            if (compLanc == null || !compAj.isBefore(compLanc)) {
+                valores.put(aj.getBemId(), aj.getValorNovo());
+            }
         }
         return valores;
     }

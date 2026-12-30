@@ -145,6 +145,14 @@ class RelatorioJasperTests {
         invParams.put("INV_NAO_LOCALIZADOS", 1);
         invParams.put("INV_DIVERGENCIAS", 0);
         assertBoth("inventario-conclusivo", invParams, invRows);
+
+        var imovelRows = List.of(
+                new ImovelRow("IMV-2026-0001", "TERRENO", "MAT-45.890", "Cuiabá/MT",
+                        "REGULARIZADO", "Av. Historiador Rubens de Mendonça, CPA, Cuiabá-MT",
+                        new BigDecimal("4500.00"), BigDecimal.ZERO,
+                        new BigDecimal("4512.35"), new BigDecimal("1850000.00"))
+        );
+        assertBoth("imoveis-analitico", baseParams("Bens Imóveis Analítico"), imovelRows);
     }
 
     @ParameterizedTest(name = "Template {0} com coleção vazia gera PDF e XLSX sem NPE")
@@ -159,7 +167,8 @@ class RelatorioJasperTests {
             "baixa-sintetico",
             "termo-responsabilidade",
             "depreciacao-pcasp",
-            "inventario-conclusivo"
+            "inventario-conclusivo",
+            "imoveis-analitico"
     })
     void renderTodosOsTemplatesComListaVazia(String template) {
         Map<String, Object> params = baseParams("Relatório Vazio — " + template);

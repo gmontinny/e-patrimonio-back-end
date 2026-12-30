@@ -15,8 +15,31 @@ import java.util.Optional;
 public class JpaCatalogoStore implements CatalogoStore {
 
     private final EntityManager em;
+    private volatile Boolean postgresCache;
 
     public JpaCatalogoStore(EntityManager em) { this.em = em; }
+
+    private boolean isPostgreSql() {
+        Boolean cached = postgresCache;
+        if (cached != null) return cached;
+        boolean pg = em.unwrap(org.hibernate.Session.class).doReturningWork(conn ->
+                conn.getMetaData().getDatabaseProductName().toLowerCase().contains("postgresql"));
+        postgresCache = pg;
+        return pg;
+    }
+
+    private void syncLocalGeom(Long id, Double lat, Double lon) {
+        if (!isPostgreSql()) return;
+        if (lat != null && lon != null) {
+            em.createNativeQuery(
+                    "UPDATE catalogo_local SET geom = ST_SetSRID(ST_MakePoint(:lon, :lat), 4326) WHERE id = :id")
+                    .setParameter("lon", lon).setParameter("lat", lat).setParameter("id", id)
+                    .executeUpdate();
+        } else {
+            em.createNativeQuery("UPDATE catalogo_local SET geom = NULL WHERE id = :id")
+                    .setParameter("id", id).executeUpdate();
+        }
+    }
 
     // --- Grupo ---
 
@@ -305,6 +328,7 @@ public class JpaCatalogoStore implements CatalogoStore {
             e.coordenadaLon = local.getCoordenada().longitude();
         }
         em.persist(e); em.flush();
+        syncLocalGeom(e.id, e.coordenadaLat, e.coordenadaLon);
         return e.id;
     }
 
@@ -321,6 +345,8 @@ public class JpaCatalogoStore implements CatalogoStore {
         checkVersion(e.version, expectedVersion);
         e.coordenadaLat = lat;
         e.coordenadaLon = lon;
+        em.flush();
+        syncLocalGeom(id, lat, lon);
     }
 
     @Override

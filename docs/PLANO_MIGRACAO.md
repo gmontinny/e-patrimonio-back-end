@@ -596,6 +596,8 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 | `SILO_BUCKET` | ✅ | ✅ (`:-epatrimonio`) | ✅ (`storage.silo.bucket`) |
 | `SILO_ACCESS_KEY` | ✅ | ✅ (`MINIO_ROOT_USER` / `SILO_ACCESS_KEY`, `:?`) | ✅ (`storage.silo.access-key`) |
 | `SILO_SECRET_KEY` | ✅ | ✅ (`MINIO_ROOT_PASSWORD` / `SILO_SECRET_KEY`, `:?`) | ✅ (`storage.silo.secret-key`) |
+| `DEPRECIACAO_LOTE_ENABLED` | ✅ (`.env.example`) | ✅ (`:-false`) | ✅ (`depreciacao.lote.enabled`) |
+| `DEPRECIACAO_LOTE_CRON` | ✅ (`.env.example`) | ✅ (`:-0 0 2 1 * *`) | ✅ (`depreciacao.lote.cron`) |
 
 #### Seeds Versionados do Catálogo no Liquibase (Dados Abertos) ✅
 - `scripts/import_catalogo_dados_abertos.py`: extrator Python (stdlib-only) das APIs oficiais **Compras.gov.br (CATMAT + SICAF)**, **Tabela FIPE** e **BrasilAPI** com flags `--export-liquibase` e `--apply-docker`.
@@ -653,6 +655,48 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
      - `MidiaStorageTests` (unitários: magic bytes, limites, Path Traversal, limpeza de foto antiga, imutabilidade probatória e avisos `AplicMtPreValidador`) e `SiloStorageIT` (Testcontainers com `docker.io/pgsty/silo:latest` + PostGIS + MongoDB validando upload, SHA-256, substituição, Dossiê PDF Unificado não-destrutivo e bloqueio/remoção).
      - **Checkpoint:** **90 testes, 0 falhas**; stack Docker Compose (`silo` + `app` + `postgres` + `mongodb` + `redis` + `vault`) validada ao vivo com upload/download de foto, avatar, anexo PDF e Dossiê PDF Unificado.
 
+### Fase 15 — Depreciação em Lote (`@Scheduled`), Reavaliação/Impairment (NBC TSP 07) e Bens Imóveis (`MultiPolygon` PostGIS) ✅
+**Objetivo:** Fechar 100% da aderência contábil pública (**NBC TSP 07 / MCASP / TCE-MT**) e expandir o domínio para **patrimônio imobiliário georreferenciado**, além de concluir pendências de contrato de `BemPatrimonial` e consultas espaciais PostGIS.
+
+- **Entregas realizadas:**
+  1. **Depreciação em Lote por UG (`@Scheduled` + Endpoint Manual + Trava Redis):**
+     - `PatrimonioService.apurarDepreciacao()` corrigido para bloquear bens com `!bem.isDepreciavel()` (`422`) e `BemPatrimonialController` atualizado expondo todos os campos Fase 8 (`unidadeGestoraId`, `contaPcasp`, `tipoIncorporacao`, `dataAquisicao`, `numeroEmpenho`, `notaFiscal`, `processoAdministrativo`, `estadoConservacao`, `classificacaoInservibilidade`, `depreciavel`, `latitude`, `longitude`) + `GET /api/v1/patrimonio/bens/proximos`.
+     - Liquibase `patrimonio-10` (`tabela_depreciacao_padrao`), domínio `TabelaDepreciacaoPadrao`, `DepreciacaoLoteService` (`@Scheduled(cron = "${depreciacao.lote.cron:0 0 2 1 * *}")` + `@EnableScheduling` + trava distribuída Redis `lock:depreciacao:lote:{ugId}:{competencia}` com TTL 1800s) e `DepreciacaoLoteController` (`POST /api/v1/patrimonio/depreciacao/lote`, `GET/PUT /api/v1/patrimonio/depreciacao/tabelas-padrao`).
+  2. **Reavaliação e Impairment — Redução ao Valor Recuperável (NBC TSP 07):**
+     - Liquibase `patrimonio-11` (`ajuste_valor_contabil`), domínio `AjusteValorContabil`, `AjusteValorContabilService` (recálculo prospectivo sem alterar lançamentos de depreciação passados) e `AjusteValorController` (`GET/POST /api/v1/patrimonio/bens/{bemId}/ajustes-valor`).
+     - Reflexo dos ajustes contábeis no relatório `depreciacao-pcasp.jrxml` (coluna `Reav. / Impairment` + valor líquido atualizado) e na exportação XML `AplicMtExporter` + `aplic-mt-patrimonio-2025.xsd` (`<AjustesValor>`).
+  3. **Bens Imóveis (`MultiPolygon` PostGIS, Sobreposições, GeoJSON e Relatório):**
+     - Liquibase `patrimonio-12` (`bem_imovel`) e `patrimonio-12-pg` (`geom geometry(MultiPolygon, 4326)` + índice `GIST`), domínio `BemImovel` (regra automática NBC TSP 07: `TERRENO`/`GLEBA`/`AREA_INSTITUCIONAL` → `depreciavel = false`; `EDIFICACAO`/`SALA_COMERCIAL` → `depreciavel = true`), `GeoJsonPolygonValidator` (JTS `isValid()` + WGS 84), `BemImovelService` e `BemImovelController` (`GET/POST/PUT /api/v1/patrimonio/imoveis`, `PUT /{bemId}/geometria` com `ST_IsValid` e `ST_Area(geom::geography)`, `GET /{bemId}/sobreposicoes` via `ST_Intersects`/`ST_Intersection`, `GET /geojson` em `FeatureCollection`).
+     - Sincronização efetiva da coluna PostGIS `geom` em `bem_patrimonial`, `catalogo_local` e `transferencia_bem`.
+     - Novo template JasperReports 7.x `imoveis-analitico.jrxml` e endpoint `GET /api/v1/relatorios/imoveis/analitico`.
+  4. **Testes Automatizados e Validação em Docker Compose:**
+     - `Fase15DominioTests`, `DepreciacaoLoteIT` (PostGIS + MongoDB + Redis Testcontainers), `AjusteValorContabilIT`, `BemImovelPostGisIT` (`ST_Area`, `ST_Intersects`, `ST_DWithin`) e `RelatorioJasperTests` (12 templates PDF/XLSX).
+     - **Checkpoint:** **98 testes, 0 falhas**; stack Docker Compose atualizada e validada ao vivo (Swagger, `patrimonio-10/11/12`, GeoJSON e relatório de imóveis).
+
+### Fase 16 — Prontidão de Produção (Paginação HATEOAS, Observabilidade, Reset de Senha e Governança LGPD/Backup) ⏳
+**Objetivo:** Garantir escala operacional, observabilidade, fechamento de todos os fluxos de UI e governança de dados para implantação em produção no Estado de MT e em qualquer município/UF.
+
+- **Ações:**
+  1. **Paginação Server-Side (`Pageable` + `PagedModel` HATEOAS) e Filtros Dinâmicos:**
+     - Evoluir listagens de alto volume (`GET /api/v1/patrimonio/bens`, `GET /api/v1/patrimonio/imoveis`, `GET /api/v1/accounts`, `GET /api/v1/patrimonio/bens/{bemId}/transferencias`, `GET /api/v1/integracao/tce/remessas`) para aceitar `page`, `size` (default `20`, máximo `200`), `sort` e filtros combináveis (`unidadeGestoraId`, `secretariaId`, `setorId`, `localId`, `situacao`, `contaPcasp`, `busca`), retornando `PagedModel` HATEOAS com links `first`, `prev`, `self`, `next`, `last` e metadados `page { size, totalElements, totalPages, number }`.
+  2. **Observabilidade de Produção (Actuator + Prometheus + `X-Correlation-Id`):**
+     - Adicionar `spring-boot-starter-actuator` e `micrometer-registry-prometheus` no `build.gradle` (sem downgrade), expondo `/actuator/health` (liveness/readiness verificando PostgreSQL, MongoDB, Redis e Silo — público apenas para probes de infraestrutura sem vazar detalhes sensíveis) e `/actuator/prometheus` (restrito à rede interna/admin).
+     - Implementar `CorrelationIdFilter` (`OncePerRequestFilter`) propagando o cabeçalho `X-Correlation-Id` (gerando UUID quando ausente) no `MDC` de logs JSON estruturados e persistindo o mesmo `correlationId` + IP/User-Agent no `AuditEvent` do MongoDB.
+     - Adicionar `healthcheck` HTTP no serviço `app` do `compose.yaml` apontando para `/actuator/health/readiness`.
+  3. **Recuperação Segura de Senha ("Esqueceu senha?"):**
+     - Implementar fluxo seguro sem enumeração de usuários:
+       - `POST /api/v1/auth/forgot-password` (`{ cpf }`) → gera token criptográfico de uso único armazenado no **Redis** com TTL de **15 minutos** (com rate limit estrito por IP/CPF), dispara e-mail via `spring-boot-starter-mail` (credenciais SMTP via `.env` / Vault) e retorna sempre `202 Accepted` genérico.
+       - `POST /api/v1/auth/reset-password` (`{ token, newPassword }`) → valida/consome token atomicamente no Redis, atualiza senha (incrementando `version` para invalidar JWTs antigos), revoga refresh tokens ativos e audita no MongoDB (mascarando senha/token).
+  4. **Endpoints Complementares de Gestão & Homologação XSD TCE-MT:**
+     - Expor no `InventarioController`: `GET /api/v1/patrimonio/inventarios?unidadeGestoraId=&exercicio=` (listagem paginada por UG).
+     - Expor no `IntegracaoTceController`: `GET /api/v1/integracao/tce/remessas?enteId=&unidadeGestoraId=` (listagem paginada) e CRUD de De-Para `GET/POST/PUT /api/v1/integracao/tce/mapeamentos` (permitindo atualizar tabelas de domínio TCE via tela sem redeploy).
+     - Documentar em `docs/APLIC_XSD_HOMOLOGACAO.md` o procedimento operacional de substituição do placeholder `aplic-mt-patrimonio-2025.xsd` pelo XSD oficial vigente baixado do portal do TCE-MT e alterar `AplicMtXsdValidator` para **falhar explicitamente** (sem fail-open) caso o XSD configurado esteja ausente.
+  5. **Governança LGPD, Retenção e Backup Integrado:**
+     - Implementar mascaramento opcional de CPF (ex.: `***.456.789-**`) em consultas/relatórios de perfil sem privilégio administrativo completo, preservando CPF íntegro apenas onde legalmente obrigatório (Termo de Responsabilidade, APLIC/TCE e gestão de contas).
+     - Configurar índices e política de retenção/arquivamento da coleção de auditoria no MongoDB (`timestamp`, `userId`, `recurso`, `correlationId`).
+     - Criar script documentado `scripts/backup-stack.sh` (e orientação de restore) realizando snapshot consistente de **PostgreSQL (`pg_dump`) + MongoDB (`mongodump`) + Silo (`mcli mirror` / volume `silo-data`)**.
+- **Checkpoint:** Listagens paginadas em `PagedModel` HATEOAS, `/actuator/health` + métricas + `X-Correlation-Id` propagado até o MongoDB, fluxo `forgot-password`/`reset-password` testado, listagens de inventários/remessas/De-Para TCE disponíveis no Swagger, `AplicMtXsdValidator` estrito, script de backup validado e **zero downgrades**.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)
@@ -672,4 +716,6 @@ Antes de considerar qualquer endpoint concluído, o agente deve verificar:
 - [ ] Para endpoints de **conformidade pública / TCE** (Multi-Ente, Termos, Inventário, APLIC/MCASP), mantém o domínio agnóstico de UF, usa De-Para parametrizável e valida remessas (pré-validação + XSD quando aplicável)?
 - [ ] Para endpoints de **relatórios (JasperReports 7.x)**, utiliza templates v7 com layout institucional do Governo de MT (`JRBeanCollectionDataSource`), gera PDF/XLSX válido no JDK 25 e no container Docker (headless + fontes) e audita a emissão no MongoDB?
 - [ ] Para endpoints de **mídia e anexos (`pgsty/silo` S3)**, valida magic bytes e tamanho, usa chaves UUID no Silo (nunca Base64 no PostgreSQL), faz streaming autenticado com `@PreAuthorize` e audita apenas metadados (sem `byte[]`) no MongoDB?
+- [ ] Para **depreciação em lote, reavaliação/impairment e bens imóveis (Fase 15)**, utiliza trava distribuída Redis no `@Scheduled`, preserva histórico contábil (recálculo prospectivo NBC TSP 07), valida `MultiPolygon` PostGIS (`ST_IsValid`/`ST_Area`/`ST_Intersects`) e respeita terreno não depreciável?
+- [ ] Para **produção (Fase 16)**, listagens de alto volume suportam `Pageable`/`PagedModel` HATEOAS, erros e auditoria carregam `X-Correlation-Id`, probes `/actuator/health` estão ativos e dados pessoais respeitam mascaramento LGPD quando aplicável?
 - [ ] Mantém **Java 25 + Spring Boot 4.x** sem qualquer downgrade?

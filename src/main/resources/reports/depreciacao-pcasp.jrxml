@@ -23,6 +23,7 @@
     <field name="contaPcasp" class="java.lang.String"/>
     <field name="quantidadeBens" class="java.lang.Integer"/>
     <field name="valorAquisicaoTotal" class="java.math.BigDecimal"/>
+    <field name="ajustesValorTotal" class="java.math.BigDecimal"/>
     <field name="depreciacaoPeriodoTotal" class="java.math.BigDecimal"/>
     <field name="depreciacaoAcumuladaTotal" class="java.math.BigDecimal"/>
     <field name="valorContabilLiquidoTotal" class="java.math.BigDecimal"/>
@@ -33,6 +34,10 @@
     </variable>
     <variable name="SUM_AQUISICAO" class="java.math.BigDecimal" calculation="Sum">
         <expression><![CDATA[$F{valorAquisicaoTotal} != null ? $F{valorAquisicaoTotal} : java.math.BigDecimal.ZERO]]></expression>
+        <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
+    </variable>
+    <variable name="SUM_AJUSTES" class="java.math.BigDecimal" calculation="Sum">
+        <expression><![CDATA[$F{ajustesValorTotal} != null ? $F{ajustesValorTotal} : java.math.BigDecimal.ZERO]]></expression>
         <initialValueExpression><![CDATA[java.math.BigDecimal.ZERO]]></initialValueExpression>
     </variable>
     <variable name="SUM_PERIODO" class="java.math.BigDecimal" calculation="Sum">
@@ -79,32 +84,36 @@
     </pageHeader>
 
     <columnHeader height="22">
-        <element kind="staticText" style="ColHeader" x="0" y="0" width="212" height="22"><text><![CDATA[Conta Contábil PCASP]]></text></element>
-        <element kind="staticText" style="ColHeaderCenter" x="212" y="0" width="70" height="22"><text><![CDATA[Qtd. Bens]]></text></element>
-        <element kind="staticText" style="ColHeaderRight" x="282" y="0" width="125" height="22"><text><![CDATA[Valor de Aquisição]]></text></element>
-        <element kind="staticText" style="ColHeaderRight" x="407" y="0" width="125" height="22"><text><![CDATA[Depreciação Período]]></text></element>
-        <element kind="staticText" style="ColHeaderRight" x="532" y="0" width="125" height="22"><text><![CDATA[Depreciação Acumulada]]></text></element>
-        <element kind="staticText" style="ColHeaderRight" x="657" y="0" width="125" height="22"><text><![CDATA[Valor Contábil Líquido]]></text></element>
+        <element kind="staticText" style="ColHeader" x="0" y="0" width="177" height="22"><text><![CDATA[Conta Contábil PCASP]]></text></element>
+        <element kind="staticText" style="ColHeaderCenter" x="177" y="0" width="55" height="22"><text><![CDATA[Qtd.]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="232" y="0" width="110" height="22"><text><![CDATA[Valor Aquisição]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="342" y="0" width="110" height="22"><text><![CDATA[Reav. / Impairment]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="452" y="0" width="110" height="22"><text><![CDATA[Depr. Período]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="562" y="0" width="110" height="22"><text><![CDATA[Depr. Acumulada]]></text></element>
+        <element kind="staticText" style="ColHeaderRight" x="672" y="0" width="110" height="22"><text><![CDATA[Valor Líquido]]></text></element>
     </columnHeader>
 
     <detail>
         <band height="20" splitType="Stretch">
-            <element kind="textField" style="DetailRow" x="0" y="0" width="212" height="20" textAdjust="StretchHeight" blankWhenNull="true">
+            <element kind="textField" style="DetailRow" x="0" y="0" width="177" height="20" textAdjust="StretchHeight" blankWhenNull="true">
                 <expression><![CDATA[$F{contaPcasp}]]></expression>
             </element>
-            <element kind="textField" style="DetailRowCenter" x="212" y="0" width="70" height="20" blankWhenNull="true">
+            <element kind="textField" style="DetailRowCenter" x="177" y="0" width="55" height="20" blankWhenNull="true">
                 <expression><![CDATA[$F{quantidadeBens}]]></expression>
             </element>
-            <element kind="textField" style="DetailRowRight" x="282" y="0" width="125" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
+            <element kind="textField" style="DetailRowRight" x="232" y="0" width="110" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
                 <expression><![CDATA[$F{valorAquisicaoTotal}]]></expression>
             </element>
-            <element kind="textField" style="DetailRowRight" x="407" y="0" width="125" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
+            <element kind="textField" style="DetailRowRight" x="342" y="0" width="110" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
+                <expression><![CDATA[$F{ajustesValorTotal}]]></expression>
+            </element>
+            <element kind="textField" style="DetailRowRight" x="452" y="0" width="110" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
                 <expression><![CDATA[$F{depreciacaoPeriodoTotal}]]></expression>
             </element>
-            <element kind="textField" style="DetailRowRight" x="532" y="0" width="125" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
+            <element kind="textField" style="DetailRowRight" x="562" y="0" width="110" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
                 <expression><![CDATA[$F{depreciacaoAcumuladaTotal}]]></expression>
             </element>
-            <element kind="textField" style="DetailRowRight" x="657" y="0" width="125" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
+            <element kind="textField" style="DetailRowRight" x="672" y="0" width="110" height="20" pattern="¤ #,##0.00" blankWhenNull="true">
                 <expression><![CDATA[$F{valorContabilLiquidoTotal}]]></expression>
             </element>
         </band>
@@ -129,20 +138,23 @@
     </pageFooter>
 
     <summary height="28">
-        <element kind="staticText" style="SummaryCell" x="0" y="4" width="212" height="22"><text><![CDATA[TOTAL CONSOLIDADO PCASP]]></text></element>
-        <element kind="textField" style="SummaryCellCenter" x="212" y="4" width="70" height="22">
+        <element kind="staticText" style="SummaryCell" x="0" y="4" width="177" height="22"><text><![CDATA[TOTAL CONSOLIDADO PCASP]]></text></element>
+        <element kind="textField" style="SummaryCellCenter" x="177" y="4" width="55" height="22">
             <expression><![CDATA[$V{SUM_BENS} != null ? $V{SUM_BENS} : 0]]></expression>
         </element>
-        <element kind="textField" style="SummaryCellRight" x="282" y="4" width="125" height="22" pattern="¤ #,##0.00">
+        <element kind="textField" style="SummaryCellRight" x="232" y="4" width="110" height="22" pattern="¤ #,##0.00">
             <expression><![CDATA[$V{SUM_AQUISICAO} != null ? $V{SUM_AQUISICAO} : java.math.BigDecimal.ZERO]]></expression>
         </element>
-        <element kind="textField" style="SummaryCellRight" x="407" y="4" width="125" height="22" pattern="¤ #,##0.00">
+        <element kind="textField" style="SummaryCellRight" x="342" y="4" width="110" height="22" pattern="¤ #,##0.00">
+            <expression><![CDATA[$V{SUM_AJUSTES} != null ? $V{SUM_AJUSTES} : java.math.BigDecimal.ZERO]]></expression>
+        </element>
+        <element kind="textField" style="SummaryCellRight" x="452" y="4" width="110" height="22" pattern="¤ #,##0.00">
             <expression><![CDATA[$V{SUM_PERIODO} != null ? $V{SUM_PERIODO} : java.math.BigDecimal.ZERO]]></expression>
         </element>
-        <element kind="textField" style="SummaryCellRight" x="532" y="4" width="125" height="22" pattern="¤ #,##0.00">
+        <element kind="textField" style="SummaryCellRight" x="562" y="4" width="110" height="22" pattern="¤ #,##0.00">
             <expression><![CDATA[$V{SUM_ACUMULADA} != null ? $V{SUM_ACUMULADA} : java.math.BigDecimal.ZERO]]></expression>
         </element>
-        <element kind="textField" style="SummaryCellRight" x="657" y="4" width="125" height="22" pattern="¤ #,##0.00">
+        <element kind="textField" style="SummaryCellRight" x="672" y="4" width="110" height="22" pattern="¤ #,##0.00">
             <expression><![CDATA[$V{SUM_LIQUIDO} != null ? $V{SUM_LIQUIDO} : java.math.BigDecimal.ZERO]]></expression>
         </element>
     </summary>

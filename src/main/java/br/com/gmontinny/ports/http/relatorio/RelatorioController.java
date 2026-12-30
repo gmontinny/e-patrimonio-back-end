@@ -234,6 +234,32 @@ public class RelatorioController {
         return toResponse(rel, download);
     }
 
+    @GetMapping(value = "/imoveis/analitico", produces = {MEDIA_PDF, MEDIA_XLSX})
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'relatorios',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(summary = "Relatório Analítico de Bens Imóveis Georreferenciados",
+            description = "Emite o relatório oficial do patrimônio imobiliário com matrícula, comarca, situação fundiária, áreas escriturada/geodésica e valor contábil (PDF ou XLSX). Requer permissão `relatorios:consultar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Relatório de imóveis gerado com sucesso.",
+                    content = {
+                            @Content(mediaType = MEDIA_PDF, schema = @Schema(type = "string", format = "binary")),
+                            @Content(mediaType = MEDIA_XLSX, schema = @Schema(type = "string", format = "binary"))
+                    })
+    })
+    public ResponseEntity<byte[]> imoveisAnalitico(
+            @Parameter(description = "Filtrar por tipo de imóvel (TERRENO, EDIFICACAO, GLEBA, SALA_COMERCIAL, AREA_INSTITUCIONAL).")
+            @RequestParam(required = false) String tipoImovel,
+            @Parameter(description = "Filtrar por situação fundiária (REGULARIZADO, EM_REGULARIZACAO, POSSE, CEDIDO, INVADIDO).")
+            @RequestParam(required = false) String situacaoFundiaria,
+            @Parameter(description = "Formato de saída.", example = "PDF", schema = @Schema(allowableValues = {"PDF", "XLSX"}, defaultValue = "PDF"))
+            @RequestParam(defaultValue = "PDF") String formato,
+            @Parameter(description = "Download como anexo.", example = "false")
+            @RequestParam(defaultValue = "false") boolean download,
+            Authentication auth) {
+        var rel = service.gerarImoveisAnalitico(tipoImovel, situacaoFundiaria,
+                FormatoRelatorio.fromString(formato), resolveUsuarioId(auth));
+        return toResponse(rel, download);
+    }
+
     private ResponseEntity<byte[]> toResponse(RelatorioGerado rel, boolean download) {
         ContentDisposition disposition = (download ? ContentDisposition.attachment() : ContentDisposition.inline())
                 .filename(rel.nomeArquivo(), StandardCharsets.UTF_8)

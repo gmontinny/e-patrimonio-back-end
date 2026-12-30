@@ -53,10 +53,38 @@ public class BemPatrimonialController {
         return ResponseEntity.ok(toResponse(service.findBem(id)));
     }
 
+    @GetMapping("/proximos")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(summary = "Buscar bens próximos por raio geográfico (GeoJSON)",
+            description = "Retorna uma GeoJSON `FeatureCollection` com todos os bens georreferenciados dentro do raio informado (via PostGIS `ST_DWithin` em metros), pronta para MapLibre GL JS / MapLibre Native. Requer permissão `patrimonio:consultar`.")
+    @ApiResponse(responseCode = "200", description = "FeatureCollection GeoJSON retornada com sucesso.")
+    public ResponseEntity<java.util.Map<String, Object>> buscarProximos(
+            @Parameter(description = "Latitude de referência (WGS 84).", example = "-15.601411") @RequestParam double lat,
+            @Parameter(description = "Longitude de referência (WGS 84).", example = "-56.097892") @RequestParam double lon,
+            @Parameter(description = "Raio de busca em metros (1 a 500000).", example = "1000") @RequestParam(defaultValue = "1000") double raioMetros) {
+        var proximos = service.buscarBensProximos(lat, lon, raioMetros);
+        var features = proximos.stream().map(bp -> {
+            var b = bp.bem();
+            var props = new java.util.LinkedHashMap<String, Object>();
+            props.put("id", b.getId());
+            props.put("serial", b.getSerial());
+            props.put("situacao", b.getSituacao().name());
+            props.put("statusBaixa", b.isStatusBaixa());
+            props.put("localId", b.getLocalId());
+            props.put("contaPcasp", b.getContaPcasp());
+            props.put("distanciaMetros", Math.round(bp.distanciaMetros() * 100.0) / 100.0);
+            var geom = java.util.Map.<String, Object>of(
+                    "type", "Point",
+                    "coordinates", java.util.List.of(b.getCoordenada().longitude(), b.getCoordenada().latitude()));
+            return java.util.Map.<String, Object>of("type", "Feature", "id", b.getId(), "geometry", geom, "properties", props);
+        }).toList();
+        return ResponseEntity.ok(java.util.Map.of("type", "FeatureCollection", "features", features));
+    }
+
     @PostMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).CREATE)")
     @Operation(summary = "Cadastrar bem patrimonial",
-            description = "Incorpora um novo bem patrimonial vinculando material, modelo, fornecedor e local físico. Operação auditada no MongoDB. Requer permissão `patrimonio:inserir`.")
+            description = "Incorpora um novo bem patrimonial vinculando material, modelo, fornecedor, local físico e metadados contábeis/geoespaciais (Fase 8 / NBC TSP 07). Operação auditada no MongoDB. Requer permissão `patrimonio:inserir`.")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Bem cadastrado com sucesso.",
                     headers = @Header(name = "Location", description = "URI do bem cadastrado.", schema = @Schema(type = "string", example = "/api/v1/patrimonio/bens/PAT-2025-0001"))),
@@ -64,10 +92,22 @@ public class BemPatrimonialController {
             @ApiResponse(responseCode = "422", description = "Dados inválidos (campos obrigatórios, situação inválida ou IDs inexistentes).", content = @Content(mediaType = "application/problem+json"))
     })
     ResponseEntity<Void> cadastrar(@Valid @RequestBody CadastrarRequest req) {
-        service.cadastrarBem(req.id(), req.serial(),
+        CoordenadaGeografica coord = (req.latitude() != null && req.longitude() != null)
+                ? new CoordenadaGeografica(req.latitude(), req.longitude()) : null;
+        BemPatrimonial.TipoIncorporacao tipoInc = req.tipoIncorporacao() != null && !req.tipoIncorporacao().isBlank()
+                ? BemPatrimonial.TipoIncorporacao.valueOf(req.tipoIncorporacao().trim().toUpperCase()) : null;
+        BemPatrimonial.EstadoConservacao conservacao = req.estadoConservacao() != null && !req.estadoConservacao().isBlank()
+                ? BemPatrimonial.EstadoConservacao.valueOf(req.estadoConservacao().trim().toUpperCase()) : null;
+        BemPatrimonial.ClassificacaoInservibilidade inserv = req.classificacaoInservibilidade() != null && !req.classificacaoInservibilidade().isBlank()
+                ? BemPatrimonial.ClassificacaoInservibilidade.valueOf(req.classificacaoInservibilidade().trim().toUpperCase()) : null;
+        boolean depreciavel = req.depreciavel() == null || req.depreciavel();
+        service.cadastrarBemCompleto(req.id(), req.serial(),
                 BemPatrimonial.Situacao.valueOf(req.situacao()),
                 req.observacao(), req.imagem(),
-                req.materialId(), req.modeloId(), req.fornecedorId(), req.localId());
+                req.materialId(), req.modeloId(), req.fornecedorId(), req.localId(),
+                coord, req.unidadeGestoraId(), req.contaPcasp(), tipoInc, req.dataAquisicao(),
+                req.numeroEmpenho(), req.notaFiscal(), req.processoAdministrativo(),
+                conservacao, inserv, depreciavel);
         var uri = ServletUriComponentsBuilder.fromCurrentRequest()
                 .path("/{id}").buildAndExpand(req.id()).toUri();
         return ResponseEntity.created(uri).build();
@@ -76,7 +116,7 @@ public class BemPatrimonialController {
     @PutMapping("/{id}")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
     @Operation(summary = "Alterar bem patrimonial",
-            description = "Atualiza situação, número de série, observação e imagem de um bem ativo. Bens já baixados não podem ser alterados (`422`). Exige `version`. Requer permissão `patrimonio:alterar`.")
+            description = "Atualiza situação, número de série, observação, imagem, estado de conservação e classificação de inservibilidade de um bem ativo. Bens já baixados não podem ser alterados (`422`). Exige `version`. Requer permissão `patrimonio:alterar`.")
     @ApiResponses({
             @ApiResponse(responseCode = "204", description = "Bem atualizado com sucesso."),
             @ApiResponse(responseCode = "404", description = "Bem não encontrado.", content = @Content(mediaType = "application/problem+json")),
@@ -86,8 +126,12 @@ public class BemPatrimonialController {
     ResponseEntity<Void> alterar(
             @Parameter(description = "Número de tombamento do bem.", example = "PAT-2025-0001") @PathVariable String id,
             @Valid @RequestBody AlterarRequest req) {
-        service.alterarBem(id, BemPatrimonial.Situacao.valueOf(req.situacao()),
-                req.serial(), req.observacao(), req.imagem(), req.version());
+        BemPatrimonial.EstadoConservacao conservacao = req.estadoConservacao() != null && !req.estadoConservacao().isBlank()
+                ? BemPatrimonial.EstadoConservacao.valueOf(req.estadoConservacao().trim().toUpperCase()) : null;
+        BemPatrimonial.ClassificacaoInservibilidade inserv = req.classificacaoInservibilidade() != null && !req.classificacaoInservibilidade().isBlank()
+                ? BemPatrimonial.ClassificacaoInservibilidade.valueOf(req.classificacaoInservibilidade().trim().toUpperCase()) : null;
+        service.alterarBemCompleto(id, BemPatrimonial.Situacao.valueOf(req.situacao()),
+                req.serial(), req.observacao(), req.imagem(), conservacao, inserv, req.version());
         return ResponseEntity.noContent().build();
     }
 
@@ -119,6 +163,13 @@ public class BemPatrimonialController {
                 b.getMaterialId(), b.getModeloId(), b.getFornecedorId(), b.getLocalId(),
                 c != null ? c.latitude() : null,
                 c != null ? c.longitude() : null,
+                b.getUnidadeGestoraId(), b.getContaPcasp(),
+                b.getTipoIncorporacao() != null ? b.getTipoIncorporacao().name() : null,
+                b.getDataAquisicao(), b.getNumeroEmpenho(), b.getNotaFiscal(),
+                b.getProcessoAdministrativo(),
+                b.getEstadoConservacao() != null ? b.getEstadoConservacao().name() : null,
+                b.getClassificacaoInservibilidade() != null ? b.getClassificacaoInservibilidade().name() : null,
+                b.isDepreciavel(),
                 b.getVersion());
         r.add(linkTo(methodOn(BemPatrimonialController.class).buscar(b.getId())).withSelfRel());
         r.add(linkTo(methodOn(BemPatrimonialController.class).listar()).withRel("bens"));
@@ -130,7 +181,7 @@ public class BemPatrimonialController {
         return r;
     }
 
-    @Schema(name = "BemCadastrarRequest", description = "Dados para incorporação de novo bem patrimonial.")
+    @Schema(name = "BemCadastrarRequest", description = "Dados para incorporação de novo bem patrimonial (inclui campos públicos NBC TSP 07 / MCASP / Geo).")
     record CadastrarRequest(
             @Schema(description = "Número único de tombamento (plaqueta).", example = "PAT-2025-0001")
             @NotBlank @Size(max = 50) String id,
@@ -140,7 +191,7 @@ public class BemPatrimonialController {
             @NotBlank @Pattern(regexp = "ATIVO|INATIVO") String situacao,
             @Schema(description = "Observações adicionais sobre o bem.", example = "Adquirido via Pregão Eletrônico 012/2025")
             @Size(max = 500) String observacao,
-            @Schema(description = "URL ou caminho da foto do bem.", example = "/uploads/bens/pat-2025-0001.jpg")
+            @Schema(description = "Chave da foto do bem no Silo (preferencialmente enviada via PUT /imagem).")
             @Size(max = 255) String imagem,
             @Schema(description = "ID do material no catálogo.", example = "1")
             @NotNull @Positive Long materialId,
@@ -149,7 +200,24 @@ public class BemPatrimonialController {
             @Schema(description = "ID do fornecedor no catálogo.", example = "1")
             @NotNull @Positive Long fornecedorId,
             @Schema(description = "ID do local físico de alocação inicial.", example = "1")
-            @NotNull @Positive Long localId) {}
+            @NotNull @Positive Long localId,
+            @Schema(description = "Latitude inicial (WGS 84, opcional).", example = "-15.601411") Double latitude,
+            @Schema(description = "Longitude inicial (WGS 84, opcional).", example = "-56.097892") Double longitude,
+            @Schema(description = "ID da Unidade Gestora.", example = "1") Long unidadeGestoraId,
+            @Schema(description = "Conta contábil PCASP.", example = "1.2.3.1.1.01.02") @Size(max = 20) String contaPcasp,
+            @Schema(description = "Tipo de incorporação.", example = "COMPRA",
+                    allowableValues = {"COMPRA", "DOACAO", "CESSAO", "PERMUTA", "TRANSFERENCIA_EXTERNA", "FABRICACAO_PROPRIA", "COMODATO"})
+            String tipoIncorporacao,
+            @Schema(description = "Data de aquisição/incorporação.", example = "2026-01-15") java.time.LocalDate dataAquisicao,
+            @Schema(description = "Número da nota de empenho.", example = "2026NE000412") @Size(max = 50) String numeroEmpenho,
+            @Schema(description = "Número da nota fiscal.", example = "NF-45920") @Size(max = 50) String notaFiscal,
+            @Schema(description = "Processo administrativo.", example = "PROC-2026/00102") @Size(max = 100) String processoAdministrativo,
+            @Schema(description = "Estado de conservação.", example = "BOM", allowableValues = {"OTIMO", "BOM", "REGULAR", "PRECARIO"})
+            String estadoConservacao,
+            @Schema(description = "Classificação de inservibilidade.", allowableValues = {"OCIOSO", "RECUPERAVEL", "ANTIECONOMICO", "IRRECUPERAVEL"})
+            String classificacaoInservibilidade,
+            @Schema(description = "Indica se o bem sofre depreciação (padrão true; terrenos usam false).", example = "true")
+            Boolean depreciavel) {}
 
     @Schema(name = "BemAlterarRequest", description = "Dados para atualização de um bem patrimonial ativo.")
     record AlterarRequest(
@@ -159,18 +227,22 @@ public class BemPatrimonialController {
             @Size(max = 100) String serial,
             @Schema(description = "Observações adicionais.", example = "Manutenção preventiva realizada em 05/2025")
             @Size(max = 500) String observacao,
-            @Schema(description = "URL ou caminho da foto.", example = "/uploads/bens/pat-2025-0001.jpg")
+            @Schema(description = "Chave da foto no Silo.")
             @Size(max = 255) String imagem,
+            @Schema(description = "Estado de conservação.", example = "BOM", allowableValues = {"OTIMO", "BOM", "REGULAR", "PRECARIO"})
+            String estadoConservacao,
+            @Schema(description = "Classificação de inservibilidade.", allowableValues = {"OCIOSO", "RECUPERAVEL", "ANTIECONOMICO", "IRRECUPERAVEL"})
+            String classificacaoInservibilidade,
             @Schema(description = "Versão atual do registro (concorrência otimista).", example = "0")
             @NotNull Integer version) {}
 
-    @Schema(name = "BemResponse", description = "Representação HATEOAS de um bem patrimonial.")
+    @Schema(name = "BemResponse", description = "Representação HATEOAS completa de um bem patrimonial.")
     static class BemResponse extends RepresentationModel<BemResponse> {
         @Schema(description = "Número de tombamento.", example = "PAT-2025-0001") public final String id;
         @Schema(description = "Número de série.", example = "SN-DELL-998877") public final String serial;
         @Schema(description = "Situação operacional.", example = "ATIVO", allowableValues = {"ATIVO", "INATIVO"}) public final String situacao;
         @Schema(description = "Observações.") public final String observacao;
-        @Schema(description = "URL/caminho da imagem.") public final String imagem;
+        @Schema(description = "Chave da imagem no Silo.") public final String imagem;
         @Schema(description = "Indica se o bem possui baixa formal registrada.", example = "false") public final boolean statusBaixa;
         @Schema(description = "ID do material.", example = "1") public final Long materialId;
         @Schema(description = "ID do modelo.", example = "1") public final Long modeloId;
@@ -178,17 +250,38 @@ public class BemPatrimonialController {
         @Schema(description = "ID do local físico atual.", example = "1") public final Long localId;
         @Schema(description = "Latitude atual (WGS 84).", example = "-15.601411") public final Double latitude;
         @Schema(description = "Longitude atual (WGS 84).", example = "-56.097892") public final Double longitude;
+        @Schema(description = "ID da Unidade Gestora.", example = "1") public final Long unidadeGestoraId;
+        @Schema(description = "Conta contábil PCASP.", example = "1.2.3.1.1.01.02") public final String contaPcasp;
+        @Schema(description = "Tipo de incorporação.", example = "COMPRA") public final String tipoIncorporacao;
+        @Schema(description = "Data de aquisição.", example = "2026-01-15") public final java.time.LocalDate dataAquisicao;
+        @Schema(description = "Número de empenho.") public final String numeroEmpenho;
+        @Schema(description = "Número da nota fiscal.") public final String notaFiscal;
+        @Schema(description = "Processo administrativo.") public final String processoAdministrativo;
+        @Schema(description = "Estado de conservação.") public final String estadoConservacao;
+        @Schema(description = "Classificação de inservibilidade.") public final String classificacaoInservibilidade;
+        @Schema(description = "Indica se o bem sofre depreciação.", example = "true") public final boolean depreciavel;
         @Schema(description = "Versão atual do registro.", example = "0") public final int version;
 
         BemResponse(String id, String serial, String situacao, boolean statusBaixa,
                     String observacao, String imagem,
                     Long materialId, Long modeloId, Long fornecedorId, Long localId,
-                    Double latitude, Double longitude, int version) {
+                    Double latitude, Double longitude,
+                    Long unidadeGestoraId, String contaPcasp, String tipoIncorporacao,
+                    java.time.LocalDate dataAquisicao, String numeroEmpenho, String notaFiscal,
+                    String processoAdministrativo, String estadoConservacao,
+                    String classificacaoInservibilidade, boolean depreciavel, int version) {
             this.id = id; this.serial = serial; this.situacao = situacao;
             this.statusBaixa = statusBaixa; this.observacao = observacao; this.imagem = imagem;
             this.materialId = materialId; this.modeloId = modeloId;
             this.fornecedorId = fornecedorId; this.localId = localId;
-            this.latitude = latitude; this.longitude = longitude; this.version = version;
+            this.latitude = latitude; this.longitude = longitude;
+            this.unidadeGestoraId = unidadeGestoraId; this.contaPcasp = contaPcasp;
+            this.tipoIncorporacao = tipoIncorporacao; this.dataAquisicao = dataAquisicao;
+            this.numeroEmpenho = numeroEmpenho; this.notaFiscal = notaFiscal;
+            this.processoAdministrativo = processoAdministrativo;
+            this.estadoConservacao = estadoConservacao;
+            this.classificacaoInservibilidade = classificacaoInservibilidade;
+            this.depreciavel = depreciavel; this.version = version;
         }
     }
 }

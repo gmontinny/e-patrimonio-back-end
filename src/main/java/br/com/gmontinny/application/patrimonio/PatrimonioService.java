@@ -32,19 +32,66 @@ public class PatrimonioService {
                              String observacao, String imagem,
                              Long materialId, Long modeloId,
                              Long fornecedorId, Long localId) {
+        cadastrarBemCompleto(id, serial, situacao, observacao, imagem,
+                materialId, modeloId, fornecedorId, localId,
+                null, null, null, null, null, null, null, null, null, null, true);
+    }
+
+    @Auditable(operacao = "CRIAR", recurso = "bem_patrimonial")
+    public void cadastrarBemCompleto(String id, String serial, BemPatrimonial.Situacao situacao,
+                                     String observacao, String imagem,
+                                     Long materialId, Long modeloId,
+                                     Long fornecedorId, Long localId,
+                                     CoordenadaGeografica coordenada,
+                                     Long unidadeGestoraId, String contaPcasp,
+                                     BemPatrimonial.TipoIncorporacao tipoIncorporacao,
+                                     LocalDate dataAquisicao, String numeroEmpenho,
+                                     String notaFiscal, String processoAdministrativo,
+                                     BemPatrimonial.EstadoConservacao estadoConservacao,
+                                     BemPatrimonial.ClassificacaoInservibilidade classificacaoInservibilidade,
+                                     boolean depreciavel) {
         if (store.existsBem(id)) throw new BemJaCadastrado("número de patrimônio já cadastrado");
         if (serial != null && !serial.isBlank() && store.existsSerial(serial))
             throw new BemJaCadastrado("serial já cadastrado");
-        store.saveBem(new BemPatrimonial(id, serial, situacao, observacao, imagem,
-                materialId, modeloId, fornecedorId, localId));
+        var bem = new BemPatrimonial(id, 0, serial, situacao, false, observacao, imagem,
+                materialId, modeloId, fornecedorId, localId, coordenada,
+                unidadeGestoraId, contaPcasp, tipoIncorporacao, dataAquisicao,
+                numeroEmpenho, notaFiscal, processoAdministrativo, estadoConservacao, depreciavel);
+        if (classificacaoInservibilidade != null) {
+            bem.classificarInservibilidade(classificacaoInservibilidade);
+        }
+        store.saveBem(bem);
     }
 
     @Auditable(operacao = "ALTERAR", recurso = "bem_patrimonial")
     public void alterarBem(String id, BemPatrimonial.Situacao situacao,
                            String serial, String observacao, String imagem, int version) {
+        alterarBemCompleto(id, situacao, serial, observacao, imagem, null, null, version);
+    }
+
+    @Auditable(operacao = "ALTERAR", recurso = "bem_patrimonial")
+    public void alterarBemCompleto(String id, BemPatrimonial.Situacao situacao,
+                                   String serial, String observacao, String imagem,
+                                   BemPatrimonial.EstadoConservacao estadoConservacao,
+                                   BemPatrimonial.ClassificacaoInservibilidade classificacaoInservibilidade,
+                                   int version) {
         var bem = store.findBem(id).orElseThrow(BemNaoEncontrado::new);
         bem.atualizar(situacao, serial, observacao, imagem);
+        if (estadoConservacao != null) {
+            bem.classificarConservacao(estadoConservacao);
+        }
+        if (classificacaoInservibilidade != null) {
+            bem.classificarInservibilidade(classificacaoInservibilidade);
+        }
         store.updateBem(bem, version);
+    }
+
+    public List<PatrimonioStore.BemProximo> buscarBensProximos(double lat, double lon, double raioMetros) {
+        if (raioMetros <= 0 || raioMetros > 500_000) {
+            throw new IllegalArgumentException("raioMetros deve estar entre 1 e 500000 metros");
+        }
+        new CoordenadaGeografica(lat, lon);
+        return store.findBensProximos(lat, lon, raioMetros);
     }
 
     @Auditable(operacao = "REMOVER", recurso = "bem_patrimonial")
@@ -145,6 +192,7 @@ public class PatrimonioService {
     public LancamentoDepreciacao apurarDepreciacao(String bemId, YearMonth competencia) {
         var bem = store.findBem(bemId).orElseThrow(BemNaoEncontrado::new);
         if (bem.isStatusBaixa()) throw new IllegalStateException("bem com baixa não pode ser depreciado");
+        if (!bem.isDepreciavel()) throw new IllegalStateException("bem marcado como não depreciável (NBC TSP 07)");
         var param = store.findParametroDepreciacao(bemId).orElseThrow(() ->
                 new RecursoNaoEncontrado("parâmetros de depreciação não configurados"));
         if (!competencia.isBefore(param.getInicioDepreciacao().plusMonths(param.getVidaUtilMeses())))
@@ -155,7 +203,9 @@ public class PatrimonioService {
         if (store.existsLancamento(bemId, competenciaStr))
             throw new BemJaCadastrado("depreciação já apurada para esta competência");
         var lancamentos = store.findLancamentosByBem(bemId);
+        // Recálculo prospectivo (NBC TSP 07): considera apenas lançamentos a partir do início vigente
         BigDecimal acumuladaAnterior = lancamentos.stream()
+                .filter(l -> !l.getCompetencia().isBefore(param.getInicioDepreciacao()))
                 .map(LancamentoDepreciacao::getDepreciacaoAcumulada)
                 .max(BigDecimal::compareTo)
                 .orElse(BigDecimal.ZERO);

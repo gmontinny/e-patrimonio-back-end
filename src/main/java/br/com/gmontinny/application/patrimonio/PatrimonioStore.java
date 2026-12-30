@@ -1,16 +1,20 @@
 package br.com.gmontinny.application.patrimonio;
 
+import br.com.gmontinny.domain.patrimonio.AjusteValorContabil;
 import br.com.gmontinny.domain.patrimonio.Baixa;
 import br.com.gmontinny.domain.patrimonio.BemAnexo;
+import br.com.gmontinny.domain.patrimonio.BemImovel;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
 import br.com.gmontinny.domain.patrimonio.Ente;
 import br.com.gmontinny.domain.patrimonio.InventarioAnual;
 import br.com.gmontinny.domain.patrimonio.LancamentoDepreciacao;
 import br.com.gmontinny.domain.patrimonio.ParametroDepreciacao;
+import br.com.gmontinny.domain.patrimonio.TabelaDepreciacaoPadrao;
 import br.com.gmontinny.domain.patrimonio.TermoResponsabilidade;
 import br.com.gmontinny.domain.patrimonio.Transferencia;
 import br.com.gmontinny.domain.patrimonio.UnidadeGestora;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -77,4 +81,27 @@ public interface PatrimonioStore {
     List<BemAnexo> findAnexosByBem(String bemId);
     void deleteAnexo(Long anexoId, int expectedVersion);
     boolean existsAnexoByBemAndTipo(String bemId, BemAnexo.TipoAnexo tipo);
+
+    // Fase 15 — Tabela de Depreciação Padrão, Ajustes de Valor Contábil, Bens Imóveis e PostGIS
+    TabelaDepreciacaoPadrao saveTabelaDepreciacao(TabelaDepreciacaoPadrao t);
+    TabelaDepreciacaoPadrao updateTabelaDepreciacao(TabelaDepreciacaoPadrao t, int expectedVersion);
+    Optional<TabelaDepreciacaoPadrao> findTabelaDepreciacao(Long enteId, String contaPcasp);
+    List<TabelaDepreciacaoPadrao> findAllTabelasDepreciacao(Long enteId);
+
+    AjusteValorContabil saveAjusteValor(AjusteValorContabil ajuste);
+    List<AjusteValorContabil> findAjustesByBem(String bemId);
+    List<AjusteValorContabil> findAllAjustesValor();
+
+    BemImovel saveImovel(BemImovel imovel);
+    BemImovel updateImovel(BemImovel imovel, int expectedVersion);
+    Optional<BemImovel> findImovel(String bemId);
+    List<BemImovel> findAllImoveis();
+    BemImovel updateImovelGeometria(String bemId, String geoJson);
+    List<SobreposicaoImovel> findSobreposicoesImovel(String bemId);
+    void updateBemDepreciavel(String bemId, boolean depreciavel);
+
+    List<BemProximo> findBensProximos(double lat, double lon, double raioMetros);
+
+    record SobreposicaoImovel(String bemIdSobreposto, String matriculaCartorio, String enderecoCompleto, BigDecimal areaIntersecaoM2) {}
+    record BemProximo(BemPatrimonial bem, double distanciaMetros) {}
 }

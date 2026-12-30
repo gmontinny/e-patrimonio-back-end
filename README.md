@@ -349,6 +349,14 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `POST/GET` | `/api/v1/patrimonio/bens/{id}/anexos` | Upload (PDF/imagem até 10 MB, SHA-256) e listagem cronológica de anexos documentais |
 | `GET/DELETE` | `/api/v1/patrimonio/bens/{id}/anexos/{anexoId}/download` | Download autenticado / remoção (bloqueada se bem baixado ou probatório) |
 | `GET` | `/api/v1/patrimonio/bens/{id}/anexos/dossie-pdf` | Gera Dossiê PDF Unificado (ficha JasperReports + anexos PDF, não-destrutivo) |
+| `GET` | `/api/v1/patrimonio/bens/proximos` | Busca bens georreferenciados por raio (`ST_DWithin`) em GeoJSON `FeatureCollection` |
+| `POST` | `/api/v1/patrimonio/depreciacao/lote` | Apuração mensal em lote por UG com trava distribuída no Redis |
+| `GET/PUT` | `/api/v1/patrimonio/depreciacao/tabelas-padrao` | Tabela parametrizável de vida útil e residual por Ente + Conta PCASP |
+| `GET/POST` | `/api/v1/patrimonio/bens/{bemId}/ajustes-valor` | Reavaliação, Impairment e Reversão (recálculo prospectivo NBC TSP 07) |
+| `GET/POST/PUT` | `/api/v1/patrimonio/imoveis` | Cadastro de bens imóveis (matrícula, CAR/SIGEF, situação fundiária) |
+| `PUT` | `/api/v1/patrimonio/imoveis/{bemId}/geometria` | Atualiza `MultiPolygon` PostGIS (`ST_IsValid`) e calcula `area_geodesica_m2` (`ST_Area`) |
+| `GET` | `/api/v1/patrimonio/imoveis/{bemId}/sobreposicoes` | Detecta sobreposição espacial com outros imóveis públicos (`ST_Intersects`) |
+| `GET` | `/api/v1/patrimonio/imoveis/geojson` | Exporta imóveis em GeoJSON `FeatureCollection` (MapLibre GL JS / Native) |
 | `GET` | `/api/v1/patrimonio/bens/{id}/transferencias` | Histórico de transferências |
 | `POST` | `/api/v1/patrimonio/bens/{id}/transferencias` | Executa transferência de local |
 | `GET` | `/api/v1/patrimonio/bens/{id}/baixa` | Consulta baixa do bem |
@@ -407,6 +415,7 @@ Todos os endpoints exigem permissão `relatorios:consultar`, aceitam `?formato=P
 | `GET` | `/api/v1/relatorios/bens/{bemId}/termo-responsabilidade` | Termo de Responsabilidade e Guarda (Decreto MT nº 194/2015) com assinaturas |
 | `GET` | `/api/v1/relatorios/depreciacao/pcasp` | Demonstrativo contábil de depreciação agrupado por conta PCASP (FIPLAN / APLIC) |
 | `GET` | `/api/v1/relatorios/inventarios/{inventarioId}/conclusivo` | Relatório conclusivo de inventário anual com indicadores e assinaturas da comissão |
+| `GET` | `/api/v1/relatorios/imoveis/analitico` | Relatório analítico de bens imóveis georreferenciados (matrícula, situação fundiária, áreas e valor contábil) |
 
 ---
 
@@ -468,6 +477,7 @@ docker compose up -d --build app
 | 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos (classe + construtor), seed admin | ✅ |
 | 13 | Módulo de Relatórios Oficiais: JasperReports 7.1.1 (PDF/XLSX, 11 templates JR7 sem SQL via `JRBeanCollectionDataSource`, layout Governo de MT, `6-relatorios`, 81 testes) | ✅ |
 | 14 | Armazenamento de Imagens e Anexos com Silo (`pgsty/silo` S3): fotos de bens, avatares, `bem_anexo`, magic bytes, imutabilidade probatória, Dossiê PDF Unificado, avisos TCE-MT, `SiloStorageIT` — 90 testes, 0 falhas | ✅ |
+| 15 | Depreciação em lote (`@Scheduled` + Redis lock), Reavaliação/Impairment prospectivos (NBC TSP 07) e Bens Imóveis (`MultiPolygon` PostGIS + sobreposição + GeoJSON + `imoveis-analitico`) — 98 testes, 0 falhas | ✅ |
 
 ---
 

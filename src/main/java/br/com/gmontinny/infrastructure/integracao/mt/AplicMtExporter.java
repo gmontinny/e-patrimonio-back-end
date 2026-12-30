@@ -140,6 +140,26 @@ public class AplicMtExporter implements ExportadorTcePort {
             }
             root.appendChild(listaBaixas);
 
+            var bemIdsUg = bens.stream().map(BemPatrimonial::getId).collect(java.util.stream.Collectors.toSet());
+            var ajustesUg = patrimonioStore.findAllAjustesValor().stream()
+                    .filter(a -> bemIdsUg.contains(a.getBemId()))
+                    .toList();
+            if (!ajustesUg.isEmpty()) {
+                var listaAjustes = doc.createElement("AjustesValor");
+                for (var aj : ajustesUg) {
+                    var el = doc.createElement("Ajuste");
+                    addEl(doc, el, "BemId", aj.getBemId());
+                    addEl(doc, el, "Tipo", aj.getTipo().name());
+                    addEl(doc, el, "DataEvento", aj.getDataEvento().toString());
+                    addEl(doc, el, "ValorAnterior", aj.getValorContabilAnterior().toPlainString());
+                    addEl(doc, el, "ValorNovo", aj.getValorNovo().toPlainString());
+                    addEl(doc, el, "Diferenca", aj.getDiferenca().toPlainString());
+                    addEl(doc, el, "ProcessoAdministrativo", aj.getProcessoAdministrativo());
+                    listaAjustes.appendChild(el);
+                }
+                root.appendChild(listaAjustes);
+            }
+
             return toBytes(doc);
         } catch (Exception e) {
             throw new IllegalStateException("erro ao gerar XML APLIC MT", e);

@@ -16,6 +16,7 @@
         <xs:element name="Bens"      type="tns:BensType"/>
         <xs:element name="LancamentosDepreciacao" type="tns:LancamentosType"/>
         <xs:element name="Baixas"    type="tns:BaixasType"/>
+        <xs:element name="AjustesValor" type="tns:AjustesValorType" minOccurs="0"/>
       </xs:sequence>
       <xs:attribute name="layout"    type="xs:string" use="required"/>
       <xs:attribute name="tipoCarga" type="xs:string" use="required"/>
@@ -75,6 +76,24 @@
       <xs:element name="Data"                type="xs:string"/>
       <xs:element name="CodigoTce"           type="xs:string"/>
       <xs:element name="ValorContabilBaixado" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="AjustesValorType">
+    <xs:sequence>
+      <xs:element name="Ajuste" type="tns:AjusteValorType" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <xs:complexType name="AjusteValorType">
+    <xs:sequence>
+      <xs:element name="BemId"                  type="xs:string"/>
+      <xs:element name="Tipo"                   type="xs:string"/>
+      <xs:element name="DataEvento"             type="xs:string"/>
+      <xs:element name="ValorAnterior"          type="xs:string"/>
+      <xs:element name="ValorNovo"              type="xs:string"/>
+      <xs:element name="Diferenca"              type="xs:string"/>
+      <xs:element name="ProcessoAdministrativo" type="xs:string"/>
     </xs:sequence>
   </xs:complexType>
 

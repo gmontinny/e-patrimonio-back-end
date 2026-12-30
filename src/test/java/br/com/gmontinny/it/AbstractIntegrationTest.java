@@ -17,7 +17,9 @@ import org.testcontainers.utility.DockerImageName;
                 "spring.cloud.vault.enabled=false",
                 "spring.docker.compose.enabled=false",
                 "spring.liquibase.contexts=test",
-                "AUTH_JWT_SECRET_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+                "AUTH_JWT_SECRET_BASE64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                "spring.data.redis.host=localhost",
+                "spring.data.redis.port=16379"
         }
 )
 @Transactional
@@ -45,9 +47,6 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.mongodb.uri", MONGO::getReplicaSetUrl);
-        // Redis não disponível nos ITs — fail-open via NoOpCacheManager
-        registry.add("spring.data.redis.host", () -> "localhost");
-        registry.add("spring.data.redis.port", () -> "16379");
     }
 
     @Autowired
