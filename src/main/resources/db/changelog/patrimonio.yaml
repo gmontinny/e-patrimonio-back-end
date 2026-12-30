@@ -584,3 +584,69 @@ databaseChangeLog:
             tableName: baixa_bem
             columnName: usuario_id
             newDataType: varchar(36)
+
+  - changeSet:
+      id: patrimonio-9
+      author: gmontinny
+      changes:
+        - createTable:
+            tableName: bem_anexo
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints: { primaryKey: true, nullable: false }
+              - column:
+                  name: version
+                  type: bigint
+                  defaultValueNumeric: 0
+                  constraints: { nullable: false }
+              - column:
+                  name: bem_id
+                  type: varchar(50)
+                  constraints:
+                    nullable: false
+                    references: bem_patrimonial(id)
+                    foreignKeyName: fk_bem_anexo_bem
+              - column:
+                  name: tipo_anexo
+                  type: varchar(30)
+                  constraints: { nullable: false }
+              - column:
+                  name: descricao
+                  type: varchar(255)
+              - column:
+                  name: object_key
+                  type: varchar(300)
+                  constraints: { nullable: false, unique: true }
+              - column:
+                  name: nome_original
+                  type: varchar(255)
+                  constraints: { nullable: false }
+              - column:
+                  name: content_type
+                  type: varchar(100)
+                  constraints: { nullable: false }
+              - column:
+                  name: tamanho_bytes
+                  type: bigint
+                  constraints: { nullable: false }
+              - column:
+                  name: sha256
+                  type: varchar(64)
+                  constraints: { nullable: false }
+              - column:
+                  name: uploaded_by
+                  type: varchar(36)
+                  constraints: { nullable: false }
+              - column:
+                  name: uploaded_at
+                  type: timestamp
+                  constraints: { nullable: false }
+        - createIndex:
+            tableName: bem_anexo
+            indexName: idx_bem_anexo_bem_id
+            columns:
+              - column:
+                  name: bem_id

@@ -561,4 +561,78 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         if (e == null) throw new IllegalArgumentException("bem patrimonial não encontrado");
         return e;
     }
+
+    // --- Fase 14: Mídia e Anexos ---
+
+    @Override
+    @Transactional
+    public void updateBemImagem(String bemId, String imagemKey) {
+        var e = require(em.find(BemPatrimonialEntity.class, bemId));
+        e.imagem = imagemKey;
+    }
+
+    @Override
+    @Transactional
+    public br.com.gmontinny.domain.patrimonio.BemAnexo saveAnexo(br.com.gmontinny.domain.patrimonio.BemAnexo anexo) {
+        var e = new BemAnexoEntity();
+        e.setBemId(anexo.getBemId());
+        e.setTipoAnexo(anexo.getTipoAnexo().name());
+        e.setDescricao(anexo.getDescricao());
+        e.setObjectKey(anexo.getObjectKey());
+        e.setNomeOriginal(anexo.getNomeOriginal());
+        e.setContentType(anexo.getContentType());
+        e.setTamanhoBytes(anexo.getTamanhoBytes());
+        e.setSha256(anexo.getSha256());
+        e.setUploadedBy(anexo.getUploadedBy());
+        e.setUploadedAt(anexo.getUploadedAt());
+        em.persist(e);
+        em.flush();
+        return toDomainAnexo(e);
+    }
+
+    @Override
+    public Optional<br.com.gmontinny.domain.patrimonio.BemAnexo> findAnexo(Long anexoId) {
+        return Optional.ofNullable(em.find(BemAnexoEntity.class, anexoId))
+                .map(this::toDomainAnexo);
+    }
+
+    @Override
+    public List<br.com.gmontinny.domain.patrimonio.BemAnexo> findAnexosByBem(String bemId) {
+        return em.createQuery(
+                "select a from BemAnexoEntity a where a.bemId = :bemId order by a.uploadedAt asc, a.id asc",
+                BemAnexoEntity.class)
+                .setParameter("bemId", bemId)
+                .getResultList().stream()
+                .map(this::toDomainAnexo)
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void deleteAnexo(Long anexoId, int expectedVersion) {
+        var e = em.find(BemAnexoEntity.class, anexoId);
+        if (e == null) throw new IllegalArgumentException("anexo não encontrado");
+        if (e.getVersion() != expectedVersion) throw new OptimisticLockException();
+        em.remove(e);
+    }
+
+    @Override
+    public boolean existsAnexoByBemAndTipo(String bemId, br.com.gmontinny.domain.patrimonio.BemAnexo.TipoAnexo tipo) {
+        Long count = em.createQuery(
+                "select count(a) from BemAnexoEntity a where a.bemId = :bemId and a.tipoAnexo = :tipo",
+                Long.class)
+                .setParameter("bemId", bemId)
+                .setParameter("tipo", tipo.name())
+                .getSingleResult();
+        return count != null && count > 0;
+    }
+
+    private br.com.gmontinny.domain.patrimonio.BemAnexo toDomainAnexo(BemAnexoEntity e) {
+        return new br.com.gmontinny.domain.patrimonio.BemAnexo(
+                e.getId(), (int) e.getVersion(), e.getBemId(),
+                br.com.gmontinny.domain.patrimonio.BemAnexo.TipoAnexo.valueOf(e.getTipoAnexo()),
+                e.getDescricao(), e.getObjectKey(), e.getNomeOriginal(),
+                e.getContentType(), e.getTamanhoBytes(), e.getSha256(),
+                e.getUploadedBy(), e.getUploadedAt());
+    }
 }

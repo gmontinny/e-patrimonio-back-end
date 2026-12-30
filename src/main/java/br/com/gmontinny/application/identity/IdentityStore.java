@@ -14,6 +14,7 @@ public interface IdentityStore {
     void updatePassword(String userId, String passwordHash, int expectedVersion);
     void updateStatus(String userId, boolean active, int expectedVersion);
     void updateUser(String userId, String nome, String email, String imagem, Integer roleId, int expectedVersion);
+    void updateUserImagem(String userId, String imagem);
     Optional<UserRecord> findUser(String userId);
     List<UserRecord> findAllUsers();
 

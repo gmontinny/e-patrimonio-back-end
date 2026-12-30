@@ -77,6 +77,16 @@ public class JpaIdentityStore implements IdentityStore {
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void updateUserImagem(String userId, String imagem) {
+        int updated = em.createQuery("update AuthUserEntity u set u.imagem = :img where u.id = :id")
+                .setParameter("img", imagem)
+                .setParameter("id", userId)
+                .executeUpdate();
+        if (updated == 0) throw new IllegalArgumentException("usuário não encontrado");
+    }
+
+    @Override
     public Optional<UserRecord> findUser(String userId) {
         return Optional.ofNullable(
                 em.createQuery("select u from AuthUserEntity u left join fetch u.role where u.id = :id", AuthUserEntity.class)

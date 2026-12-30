@@ -42,6 +42,7 @@ Realizar a migração do sistema legado **Patrimônio**, localizado em `C:\proje
 | **Rate Limiting** | Proteção dos endpoints contra abuso e sobrecarga (integrado ao Redis, ex.: Bucket4j). |
 | **Swagger / OpenAPI 3** | Documentação interativa dos endpoints, schemas, autenticação e respostas de erro (Springdoc). |
 | **JasperReports 7.x (`7.1.1+`)** | Geração de relatórios oficiais em **PDF** e **XLSX** (`jasperreports`, `jasperreports-pdf`, `jasperreports-jdt`, `jasperreports-fonts`, `jasperreports-excel-poi`) com layout institucional elegante do Governo de MT, compatível com Java 25 e Jakarta EE. |
+| **Silo (`pgsty/silo` — Fork Open-Source MinIO / S3)** | Object Storage 100% open-source e compatível com API **S3** (acessado via **AWS SDK v2 `software.amazon.awssdk:s3`**) para armazenamento de fotos de bens patrimoniais, avatares de usuários e anexos/documentos (PDF de NF, laudos, termos assinados, B.O.). |
 | **HashiCorp Vault** | Cofre de segredos e criptografia de informações sensíveis e variáveis de ambiente. |
 | **Docker & Docker Compose** | Empacotamento da aplicação e orquestração local/homologação de toda a stack. |
 
@@ -95,8 +96,8 @@ Alinhar cada uso do Redis ao ponto correto do ciclo de vida do Spring:
 
 ### 4.8 Infraestrutura, Variáveis de Ambiente e Vault
 - **Dockerfile** multi-stage otimizado para Java 25 (imagem enxuta, usuário não-root, healthcheck).
-- **Docker Compose** orquestrando: Aplicação Back-End, PostgreSQL com **PostGIS** (imagem `postgis/postgis` compatível com a versão atual do PostgreSQL, sem downgrade), MongoDB, Redis e HashiCorp Vault.
-- Todas as configurações sensíveis injetadas via **variáveis de ambiente** integradas ao **Vault** (Spring Cloud Vault / Transit ou KV engine) para criptografia e gestão segura.
+- **Docker Compose** orquestrando: Aplicação Back-End, PostgreSQL com **PostGIS** (imagem `postgis/postgis` compatível com a versão atual do PostgreSQL, sem downgrade), MongoDB, Redis, HashiCorp Vault e **Silo (`docker.io/pgsty/silo:latest`)** para armazenamento de objetos S3 (portas `9000` API S3 e `9001` Console Web, volume persistente `silo-data`, healthcheck `silo healthcheck ready`).
+- Todas as configurações sensíveis (incluindo `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` / chaves S3 do Silo) injetadas via **variáveis de ambiente** integradas ao **Vault** (Spring Cloud Vault / Transit ou KV engine) para criptografia e gestão segura.
 
 ### 4.9 Depreciação de Bens Patrimoniais
 - **Modelagem DDD e Regras Contábeis:** Modelar parâmetros de depreciação no domínio (valor de aquisição, valor residual, vida útil em meses/anos, taxa anual/mensal, data de início de depreciação e método de depreciação — iniciando pelo método linear/quotas constantes com arquitetura extensível via Strategy).
@@ -159,6 +160,23 @@ Para atender auditorias públicas (CGE/TCE) e substituir os 7 relatórios `.jrxm
   - Cabeçalho compartilhado elegante contendo o **Brasão Oficial de MT** (`brasao.png`), identificação do `Ente` → `Unidade Gestora` → `Secretaria`, faixa principal em **Azul Institucional MT (`#1B3281`)**, friso de destaque em **Dourado MT (`#F2C200`)**, linhas zebradas suaves (`#F4F6FA`), grafite `#231F20` e destaques semânticos (`#008B47` / `#C62828`).
   - Rodapé auditável obrigatório: usuário emissor (extraído do JWT), data/hora de emissão, resumo dos filtros aplicados, código/hash de emissão e paginação **`Página X de Y`**.
 - **Formatos e Segurança:** Suporte a `?formato=PDF` (padrão) e `?formato=XLSX`, cabeçalho `Content-Disposition` (`inline` para visualização ou `attachment` para download), `@PreAuthorize` no recurso `relatorios` e auditoria `@Auditable` no MongoDB.
+
+### 4.14 Armazenamento de Imagens e Anexos (`pgsty/silo` — S3-Compatible)
+Para armazenar **fotos de bens patrimoniais**, **avatares de usuários** e **anexos documentais** (notas fiscais em PDF, laudos de baixa, B.O./sindicâncias, termos assinados — substituindo o upload em disco local do Tomcat no legado `UploadArquivo.java` / `ArquivoController.java`):
+- **Arquitetura DDD Desacoplada (Ports & Adapters):**
+  - Definir porta `ArquivoStoragePort` na camada `application/storage/` (`putObject`, `getObject`, `deleteObject`, `exists`).
+  - Implementar `SiloS3StorageAdapter` na infraestrutura usando **AWS SDK for Java v2 (`software.amazon.awssdk:s3`)** com `forcePathStyle(true)` e `endpointOverride` apontando para o serviço **Silo (`docker.io/pgsty/silo:latest`)**, mantendo fallback em memória para testes unitários sem Docker.
+  - Benefício estratégico: compatibilidade total com qualquer Object Storage S3 em produção (Silo on-premise, Ceph/S3 governamental ou nuvem) sem alterar uma linha de domínio.
+- **Zero Base64 / Binários no PostgreSQL:**
+  - As colunas `bem_patrimonial.imagem` e `auth_user.imagem` armazenam **exclusivamente a chave do objeto** no Silo (ex.: `bens/PAT-2025-0001/foto-<uuid>.webp`).
+  - Metadados de anexos ficam na tabela versionada `bem_anexo` (Liquibase): `id`, `version`, `bem_id`, `tipo_anexo` (`NOTA_FISCAL`, `LAUDO_BAIXA`, `BOLETIM_OCORRENCIA`, `TERMO_ASSINADO`, `FOTO_ADICIONAL`, `OUTRO`), `descricao`, `object_key`, `nome_original`, `content_type`, `tamanho_bytes`, `sha256`, `uploaded_by` (UUID do JWT) e `uploaded_at`.
+- **Segurança Obrigatória no Upload e Download:**
+  - Validação rigorosa de **magic bytes** (não confiar apenas na extensão ou `Content-Type`): fotos (`image/jpeg`, `image/png`, `image/webp` até **2 MB**); anexos (`application/pdf` + imagens até **10 MB**).
+  - Nomes de objetos sempre gerados com **UUID** (impedindo Path Traversal e colisão); bucket privado sem acesso anônimo público.
+  - Download/visualização sempre via **streaming autenticado pelo Back-End** (`@PreAuthorize`, `ETag`, `Cache-Control: private, max-age=3600`) e todas as operações de escrita/remoção auditadas via `@Auditable` no MongoDB.
+  - **Imutabilidade Probatória:** Bloquear exclusão (`DELETE`) de anexos vinculados a bens já baixados ou classificados como documentos probatórios oficiais (`LAUDO_BAIXA`, `BOLETIM_OCORRENCIA`, `TERMO_ASSINADO`), permitindo apenas anexar documentos complementares/retificadores com rastreio `SHA-256`.
+  - **Dossiê PDF Unificado (não-destrutivo):** Evolução segura do `mergeArquivo` legado — gerar sob demanda um único PDF combinando a ficha do bem (JasperReports) + anexos PDF armazenados no Silo, **sem nunca apagar os arquivos originais**.
+  - Expor links **HATEOAS** (`_links.imagem`, `_links.anexos` e `_links.dossie-pdf`) no `BemResponse` e disponibilizar carregamento da foto do bem nos relatórios **JasperReports** (quando presente).
 
 ---
 
@@ -573,6 +591,11 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
 | `VAULT_TOKEN` | ✅ | ✅ (`SPRING_CLOUD_VAULT_TOKEN` / `VAULT_DEV_ROOT_TOKEN_ID`) | ✅ (`${SPRING_CLOUD_VAULT_TOKEN:${VAULT_TOKEN:}}`) |
 | `CORS_ALLOWED_ORIGINS` | ✅ | ✅ (`:-http://localhost:4200`) | ✅ (fallback) |
 | `SPRING_LIQUIBASE_CONTEXTS` | ✅ | ✅ (`:-dev`, use `prod` em produção) | ✅ (nativo Spring Boot; `test` nos testes) |
+| `SILO_API_PORT` | ✅ | ✅ (`127.0.0.1:${SILO_API_PORT:-9000}:9000`) | ✅ (`storage.silo.endpoint`) |
+| `SILO_CONSOLE_PORT` | ✅ | ✅ (`127.0.0.1:${SILO_CONSOLE_PORT:-9001}:9001`) | — (Console Web Silo) |
+| `SILO_BUCKET` | ✅ | ✅ (`:-epatrimonio`) | ✅ (`storage.silo.bucket`) |
+| `SILO_ACCESS_KEY` | ✅ | ✅ (`MINIO_ROOT_USER` / `SILO_ACCESS_KEY`, `:?`) | ✅ (`storage.silo.access-key`) |
+| `SILO_SECRET_KEY` | ✅ | ✅ (`MINIO_ROOT_PASSWORD` / `SILO_SECRET_KEY`, `:?`) | ✅ (`storage.silo.secret-key`) |
 
 #### Seeds Versionados do Catálogo no Liquibase (Dados Abertos) ✅
 - `scripts/import_catalogo_dados_abertos.py`: extrator Python (stdlib-only) das APIs oficiais **Compras.gov.br (CATMAT + SICAF)**, **Tabela FIPE** e **BrasilAPI** com flags `--export-liquibase` e `--apply-docker`.
@@ -601,6 +624,35 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
      - `RelatorioJasperTests` validando a compilação e renderização PDF (`%PDF-`) e XLSX (`PK`) dos 11 templates no JDK 25 com dados preenchidos e listas vazias (sem NPE).
      - **Checkpoint:** **81 testes, 0 falhas**; imagem Docker JRE 25 reconstruída e emissão real de PDF e XLSX validada ponta a ponta via HTTP autenticado.
 
+### Fase 14 — Armazenamento de Imagens e Anexos com Silo (`pgsty/silo` / S3-Compatible) ✅
+**Objetivo:** Implementar upload, armazenamento persistente, download autenticado e gestão de fotos de bens, avatares de usuários e anexos documentais usando **Silo (`https://github.com/pgsty/silo`)**, fork open-source S3-compatible do MinIO.
+
+- **Entregas realizadas:**
+  1. **Infraestrutura Docker, Variáveis de Ambiente e Vault:**
+     - `compose.yaml`: adicionado serviço `silo` (`docker.io/pgsty/silo:latest`, comando `server /data --console-address :9001`, portas `127.0.0.1:${SILO_API_PORT:-9000}:9000` e `127.0.0.1:${SILO_CONSOLE_PORT:-9001}:9001`, volume `silo-data:/data`, healthcheck `silo healthcheck ready`) e variáveis `SILO_ENABLED`, `SILO_ENDPOINT`, `SILO_BUCKET`, `SILO_ACCESS_KEY`, `SILO_SECRET_KEY` no serviço `app` (`depends_on.silo.condition: service_healthy`).
+     - `.env`, `.env.example` e `scripts/vault-provision.sh` atualizados com as variáveis do Silo.
+  2. **Dependência S3, Porta de Storage e Auditoria Segura:**
+     - `build.gradle`: adicionado `software.amazon.awssdk:s3:2.31.18` (Java 25, sem downgrade); `application.yml` configurado com `spring.servlet.multipart.max-file-size=10MB` e `max-request-size=12MB`.
+     - `application/storage/ArquivoStoragePort.java`, `infrastructure/storage/SiloStorageProperties.java`, `SiloS3StorageAdapter.java` (`forcePathStyle(true)` + criação automática idempotente do bucket no `@PostConstruct`) e fallback `InMemoryArquivoStorageAdapter.java` (`@ConditionalOnProperty(..., matchIfMissing = true)`).
+     - `infrastructure/audit/AuditAspect.java`: atualizado para nunca persistir `byte[]`, `InputStream` ou `MultipartFile` no MongoDB (apenas metadados/resumo de tamanho).
+  3. **Domínio, Persistência e Liquibase (`bem_anexo`):**
+     - `patrimonio.yaml` (`patrimonio-9`): tabela `bem_anexo` versionada com FK `bem_id`, `tipo_anexo`, `descricao`, `object_key` único, `nome_original`, `content_type`, `tamanho_bytes`, `sha256`, `uploaded_by`, `uploaded_at` e índice `idx_bem_anexo_bem_id`.
+     - `domain/patrimonio/BemAnexo.java` (com regra `isProbatorio()` para `LAUDO_BAIXA`, `BOLETIM_OCORRENCIA`, `TERMO_ASSINADO`), `BemAnexoEntity`, `BemAnexoRepository` e métodos em `PatrimonioStore`/`JpaPatrimonioStore` e `IdentityStore`/`JpaIdentityStore`.
+  4. **Validação de Segurança, Imutabilidade Probatória, Dossiê PDF e TCE-MT:**
+     - `application/storage/MidiaValidator.java`: inspeção real de magic bytes (JPEG, PNG, WEBP, PDF), limites de 2 MB (fotos) e 10 MB (anexos), cálculo `SHA-256` e sanitização contra Path Traversal.
+     - `application/storage/MidiaService.java`: upload/substituição com remoção do objeto antigo (sem órfãos), upload de anexos permitido inclusive em bens baixados e bloqueio (`422`) de `DELETE` para anexos de bens baixados ou documentos probatórios oficiais.
+     - `application/storage/DossiePdfService.java`: geração sob demanda e **não-destrutiva** do Dossiê PDF Unificado via OpenPDF (ficha oficial JasperReports com foto do bem + anexos PDF do Silo em ordem cronológica).
+     - `infrastructure/integracao/mt/AplicMtPreValidador.java`: avisos documentais (`AVISO` com `linkCorrecao` HATEOAS) para bens `COMPRA` sem `NOTA_FISCAL`, baixas por `EXTRAVIO_FURTO`/`SINISTRO` sem `BOLETIM_OCORRENCIA` e baixas formais sem `LAUDO_BAIXA`.
+  5. **Endpoints REST Nível 3, HATEOAS, Swagger e JasperReports:**
+     - `ports/http/patrimonio/BemMidiaController.java`: `PUT/GET/DELETE /api/v1/patrimonio/bens/{id}/imagem`, `POST/GET /api/v1/patrimonio/bens/{id}/anexos`, `GET .../anexos/{anexoId}/download`, `GET .../anexos/dossie-pdf`, `DELETE .../anexos/{anexoId}?version=`.
+     - `AccountController.java`: `PUT/GET /api/v1/accounts/{id}/imagem` + `_links.imagem`.
+     - `BemPatrimonialController.java`: `_links.imagem`, `_links.anexos` e `_links.dossie-pdf` em `BemResponse`.
+     - `RelatorioService.java` + `termo-responsabilidade.jrxml`: carregamento opcional da foto do bem (`FOTO_BEM_IMG`) diretamente do Silo.
+     - `GlobalExceptionHandler.java`: tratamento RFC 9457 (`422`) para `MaxUploadSizeExceededException`.
+  6. **Testes Automatizados e Validação em Docker Compose:**
+     - `MidiaStorageTests` (unitários: magic bytes, limites, Path Traversal, limpeza de foto antiga, imutabilidade probatória e avisos `AplicMtPreValidador`) e `SiloStorageIT` (Testcontainers com `docker.io/pgsty/silo:latest` + PostGIS + MongoDB validando upload, SHA-256, substituição, Dossiê PDF Unificado não-destrutivo e bloqueio/remoção).
+     - **Checkpoint:** **90 testes, 0 falhas**; stack Docker Compose (`silo` + `app` + `postgres` + `mongodb` + `redis` + `vault`) validada ao vivo com upload/download de foto, avatar, anexo PDF e Dossiê PDF Unificado.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)
@@ -619,4 +671,5 @@ Antes de considerar qualquer endpoint concluído, o agente deve verificar:
 - [ ] Para endpoints **georreferenciados** (alocação/transferência), valida coordenadas (`SRID 4326`), utiliza PostGIS nativo (`geometry` + `GIST`) e preserva o histórico de movimentação espacial?
 - [ ] Para endpoints de **conformidade pública / TCE** (Multi-Ente, Termos, Inventário, APLIC/MCASP), mantém o domínio agnóstico de UF, usa De-Para parametrizável e valida remessas (pré-validação + XSD quando aplicável)?
 - [ ] Para endpoints de **relatórios (JasperReports 7.x)**, utiliza templates v7 com layout institucional do Governo de MT (`JRBeanCollectionDataSource`), gera PDF/XLSX válido no JDK 25 e no container Docker (headless + fontes) e audita a emissão no MongoDB?
+- [ ] Para endpoints de **mídia e anexos (`pgsty/silo` S3)**, valida magic bytes e tamanho, usa chaves UUID no Silo (nunca Base64 no PostgreSQL), faz streaming autenticado com `@PreAuthorize` e audita apenas metadados (sem `byte[]`) no MongoDB?
 - [ ] Mantém **Java 25 + Spring Boot 4.x** sem qualquer downgrade?

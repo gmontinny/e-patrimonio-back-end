@@ -2,6 +2,8 @@ package br.com.gmontinny.ports.http;
 
 import br.com.gmontinny.application.identity.AccountService;
 import br.com.gmontinny.application.identity.IdentityStore;
+import br.com.gmontinny.application.storage.ArquivoStoragePort;
+import br.com.gmontinny.application.storage.MidiaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.headers.Header;
@@ -15,11 +17,17 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.RepresentationModel;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
@@ -32,8 +40,12 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 public class AccountController {
 
     private final AccountService accounts;
+    private final MidiaService midiaService;
 
-    public AccountController(AccountService accounts) { this.accounts = accounts; }
+    public AccountController(AccountService accounts, MidiaService midiaService) {
+        this.accounts = accounts;
+        this.midiaService = midiaService;
+    }
 
     // =========================================================
     // Usuários
@@ -150,6 +162,42 @@ public class AccountController {
             return ResponseEntity.status(409).build();
         }
         return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping(value = "/accounts/{id}/imagem", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal, 'accounts', T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
+    @Operation(tags = "Contas de Usuário", summary = "Enviar ou substituir avatar do usuário",
+            description = "Armazena o avatar no Silo (S3) validando magic bytes (JPEG, PNG ou WEBP, máximo 2 MB), remove o avatar anterior e atualiza `auth_user.imagem`. Requer permissão `accounts:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Avatar atualizado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Conta não encontrada.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Imagem inválida (magic bytes/formato/tamanho > 2 MB).", content = @Content(mediaType = "application/problem+json"))
+    })
+    public ResponseEntity<AccountResponse> uploadAvatar(
+            @Parameter(description = "UUID da conta.", example = "550e8400-e29b-41d4-a716-446655440000") @PathVariable String id,
+            @Parameter(description = "Arquivo de imagem (JPEG, PNG ou WEBP, até 2 MB).") @RequestPart("file") MultipartFile file) throws IOException {
+        var result = midiaService.atualizarAvatarUsuario(id, file.getBytes(), file.getOriginalFilename());
+        return ResponseEntity.ok(toAccountResponse(result.user()));
+    }
+
+    @GetMapping(value = "/accounts/{id}/imagem", produces = {MediaType.IMAGE_JPEG_VALUE, MediaType.IMAGE_PNG_VALUE, "image/webp"})
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal, 'accounts', T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
+    @Operation(tags = "Contas de Usuário", summary = "Visualizar avatar do usuário",
+            description = "Faz streaming autenticado do avatar armazenado no Silo com cabeçalhos `ETag` e `Cache-Control: private, max-age=3600`. Requer permissão `accounts:consultar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Avatar retornado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Conta ou avatar não encontrado.", content = @Content(mediaType = "application/problem+json"))
+    })
+    public ResponseEntity<byte[]> getAvatar(
+            @Parameter(description = "UUID da conta.", example = "550e8400-e29b-41d4-a716-446655440000") @PathVariable String id) {
+        ArquivoStoragePort.StoredObject obj = midiaService.obterAvatarUsuario(id);
+        var builder = ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(obj.contentType()))
+                .cacheControl(CacheControl.maxAge(3600, TimeUnit.SECONDS).cachePrivate());
+        if (obj.eTag() != null && !obj.eTag().isBlank()) {
+            builder.eTag(obj.eTag());
+        }
+        return builder.body(obj.content());
     }
 
     // =========================================================
@@ -433,6 +481,9 @@ public class AccountController {
         r.add(linkTo(methodOn(AccountController.class).changePassword(u.id(), null, null)).withRel("change-password"));
         r.add(linkTo(methodOn(AccountController.class).changeStatus(u.id(), null, null)).withRel("change-status"));
         r.add(linkTo(methodOn(AccountController.class).listPermissoes(u.id(), null)).withRel("permissoes"));
+        if (u.imagem() != null && !u.imagem().isBlank()) {
+            r.add(linkTo(methodOn(AccountController.class).getAvatar(u.id())).withRel("imagem"));
+        }
         return r;
     }
 

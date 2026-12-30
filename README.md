@@ -15,6 +15,7 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Segurança | Spring Security + JWT (HMAC-SHA256) + Refresh Token |
 | Secrets | HashiCorp Vault 1.17 |
 | Relatórios Oficiais | JasperReports 7.1.1 (PDF + XLSX) + ECJ 3.47.0 (Java 25, sem SQL nos `.jrxml` — `JRBeanCollectionDataSource`) |
+| Object Storage (Mídia/Anexos) | Silo (`pgsty/silo`, S3-compatible) + AWS SDK v2 (`software.amazon.awssdk:s3`) |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
 | Mapeamento | Mapeamento manual (Request/Response DTOs nos controllers) |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
@@ -41,17 +42,19 @@ br.com.gmontinny
 │   ├── identity/         # AuthService, AccountService, IdentityStore
 │   ├── patrimonio/       # PatrimonioService, PatrimonioStore
 │   ├── integracao/       # ExportadorTcePort, IntegracaoStore, IntegracaoTceService
-│   └── relatorio/        # RelatorioService, RelatorioDtos, RelatorioRendererPort, FormatoRelatorio
+│   ├── relatorio/        # RelatorioService, RelatorioDtos, RelatorioRendererPort, FormatoRelatorio
+│   └── storage/          # ArquivoStoragePort, MidiaValidator, MidiaService, DossiePdfService
 ├── infrastructure/
 │   ├── persistence/      # JPA entities, JpaIdentityStore, JpaCatalogoStore, JpaPatrimonioStore, JpaIntegracaoStore
 │   ├── audit/            # AuditEvent (MongoDB), AuditAspect (AOP), @Auditable, AuditWriter
 │   ├── integracao/       # TceExporterRegistry, NacionalMcaspExporter, AplicMtExporter (+ XSD validator)
 │   ├── relatorio/        # JasperRelatorioRenderer (compilação + cache JR7, estilo-mt.jrtx, PDF/XLSX)
+│   ├── storage/          # SiloS3StorageAdapter (AWS SDK v2), InMemoryArquivoStorageAdapter
 │   └── config/           # SecurityConfiguration, MongoConfig, RedisConfig, JpaTransactionConfig, OpenApiConfig
 └── ports/
     └── http/
         ├── catalogo/     # Controllers + DTOs do catálogo (9 controllers)
-        ├── patrimonio/   # BemPatrimonialController, TransferenciaController, BaixaController,
+        ├── patrimonio/   # BemPatrimonialController, BemMidiaController, TransferenciaController, BaixaController,
         │                #   DepreciacaoController, EnteController, InventarioController,
         │                #   TermoResponsabilidadeController
         ├── integracao/   # IntegracaoTceController
@@ -96,6 +99,9 @@ cp .env.example .env
 | `VAULT_TOKEN` | Token do HashiCorp Vault (injetado como `SPRING_CLOUD_VAULT_TOKEN` no Docker Compose) |
 | `CORS_ALLOWED_ORIGINS` | Origens CORS permitidas (ex.: `https://patrimonio.municipio.gov.br`) |
 | `SPRING_LIQUIBASE_CONTEXTS` | Contexto Liquibase (`dev` no Docker Compose carrega catálogo base + amostra de fornecedores; use `prod` em produção para pular fornecedores de dev) |
+| `SILO_API_PORT` / `SILO_CONSOLE_PORT` | Portas do Silo (API S3 `9000` e Console Web `9001` em `127.0.0.1`) |
+| `SILO_BUCKET` | Bucket S3 utilizado para fotos e anexos (padrão: `epatrimonio`) |
+| `SILO_ACCESS_KEY` / `SILO_SECRET_KEY` | Credenciais S3 do Silo (sobrescritas pelo Vault em produção via `storage.silo.*`) |
 
 Gerar uma chave JWT segura:
 
@@ -293,6 +299,7 @@ Todos os 20 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Sch
 | `PUT` | `/api/v1/accounts/{id}` | `accounts:alterar` |
 | `PUT` | `/api/v1/accounts/{id}/password` | `accounts:alterar` |
 | `PUT` | `/api/v1/accounts/{id}/status` | `accounts:alterar` |
+| `PUT/GET` | `/api/v1/accounts/{id}/imagem` | `accounts:alterar` / `accounts:consultar` (avatar no Silo S3) |
 | `GET/POST/PUT/DELETE` | `/api/v1/roles/**` | `roles:*` |
 | `GET/POST/PUT/DELETE` | `/api/v1/recursos/**` | `recursos:*` |
 | `GET/PUT/DELETE` | `/api/v1/accounts/{id}/permissoes/**` | `permissoes:*` |
@@ -338,6 +345,10 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `GET` | `/api/v1/patrimonio/bens/{id}` | Busca bem por número de tombamento |
 | `PUT` | `/api/v1/patrimonio/bens/{id}` | Altera bem (impede se baixado) |
 | `DELETE` | `/api/v1/patrimonio/bens/{id}` | Remove bem (bloqueado se tombado/baixado) |
+| `PUT/GET/DELETE` | `/api/v1/patrimonio/bens/{id}/imagem` | Upload/visualização/remoção da foto principal do bem (Silo S3, magic bytes, até 2 MB) |
+| `POST/GET` | `/api/v1/patrimonio/bens/{id}/anexos` | Upload (PDF/imagem até 10 MB, SHA-256) e listagem cronológica de anexos documentais |
+| `GET/DELETE` | `/api/v1/patrimonio/bens/{id}/anexos/{anexoId}/download` | Download autenticado / remoção (bloqueada se bem baixado ou probatório) |
+| `GET` | `/api/v1/patrimonio/bens/{id}/anexos/dossie-pdf` | Gera Dossiê PDF Unificado (ficha JasperReports + anexos PDF, não-destrutivo) |
 | `GET` | `/api/v1/patrimonio/bens/{id}/transferencias` | Histórico de transferências |
 | `POST` | `/api/v1/patrimonio/bens/{id}/transferencias` | Executa transferência de local |
 | `GET` | `/api/v1/patrimonio/bens/{id}/baixa` | Consulta baixa do bem |
@@ -456,6 +467,7 @@ docker compose up -d --build app
 | 11 | Saneamento técnico: usuarioId UUID, blacklist logout, auditoria sem senhas, download TCE, 401/403/CORS | ✅ |
 | 12 | Correções de runtime Docker: SPRING_CLOUD_VAULT_TOKEN, spring.data.mongodb.uri, controllers públicos (classe + construtor), seed admin | ✅ |
 | 13 | Módulo de Relatórios Oficiais: JasperReports 7.1.1 (PDF/XLSX, 11 templates JR7 sem SQL via `JRBeanCollectionDataSource`, layout Governo de MT, `6-relatorios`, 81 testes) | ✅ |
+| 14 | Armazenamento de Imagens e Anexos com Silo (`pgsty/silo` S3): fotos de bens, avatares, `bem_anexo`, magic bytes, imutabilidade probatória, Dossiê PDF Unificado, avisos TCE-MT, `SiloStorageIT` — 90 testes, 0 falhas | ✅ |
 
 ---
 

@@ -109,6 +109,10 @@ public class BemPatrimonialController {
     }
 
     private BemResponse toResponse(BemPatrimonial b) {
+        return toResponseStatic(b);
+    }
+
+    static BemResponse toResponseStatic(BemPatrimonial b) {
         CoordenadaGeografica c = b.getCoordenada();
         var r = new BemResponse(b.getId(), b.getSerial(), b.getSituacao().name(),
                 b.isStatusBaixa(), b.getObservacao(), b.getImagem(),
@@ -118,6 +122,11 @@ public class BemPatrimonialController {
                 b.getVersion());
         r.add(linkTo(methodOn(BemPatrimonialController.class).buscar(b.getId())).withSelfRel());
         r.add(linkTo(methodOn(BemPatrimonialController.class).listar()).withRel("bens"));
+        if (b.getImagem() != null && !b.getImagem().isBlank()) {
+            r.add(linkTo(methodOn(BemMidiaController.class).obterFoto(b.getId())).withRel("imagem"));
+        }
+        r.add(linkTo(methodOn(BemMidiaController.class).listarAnexos(b.getId())).withRel("anexos"));
+        r.add(linkTo(methodOn(BemMidiaController.class).dossiePdf(b.getId(), false, null)).withRel("dossie-pdf"));
         return r;
     }
 

@@ -10,6 +10,7 @@
     <parameter name="USUARIO_EMISSOR" class="java.lang.String"/>
     <parameter name="DATA_HORA_EMISSAO" class="java.lang.String"/>
     <parameter name="CODIGO_VERIFICACAO" class="java.lang.String"/>
+    <parameter name="FOTO_BEM_IMG" class="java.awt.Image"/>
 
     <field name="bemId" class="java.lang.String"/>
     <field name="serial" class="java.lang.String"/>
@@ -105,9 +106,12 @@
                 <expression><![CDATA[$F{marcaModelo}]]></expression>
             </element>
 
-            <element kind="staticText" style="CardLabel" x="4" y="206" width="531" height="12"><text><![CDATA[UNIDADE DE LOTAÇÃO (SECRETARIA / SETOR / LOCAL)]]></text></element>
-            <element kind="textField" style="CardBox" x="0" y="220" width="535" height="26" textAdjust="StretchHeight" blankWhenNull="true">
+            <element kind="staticText" style="CardLabel" x="4" y="206" width="420" height="12"><text><![CDATA[UNIDADE DE LOTAÇÃO (SECRETARIA / SETOR / LOCAL)]]></text></element>
+            <element kind="textField" style="CardBox" x="0" y="220" width="430" height="26" textAdjust="StretchHeight" blankWhenNull="true">
                 <expression><![CDATA[$F{secretaria} + "  /  " + $F{setor} + "  /  " + $F{local}]]></expression>
+            </element>
+            <element kind="image" x="440" y="200" width="95" height="56" scaleImage="RetainShape" hImageAlign="Center" vImageAlign="Middle" onErrorType="Blank">
+                <expression><![CDATA[$P{FOTO_BEM_IMG}]]></expression>
             </element>
 
             <element kind="staticText" style="SectionBar" x="0" y="262" width="535" height="22">

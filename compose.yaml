@@ -22,6 +22,11 @@ services:
       AUTH_JWT_SECRET_BASE64: ${AUTH_JWT_SECRET_BASE64:?Informe AUTH_JWT_SECRET_BASE64}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4200}
       SPRING_LIQUIBASE_CONTEXTS: ${SPRING_LIQUIBASE_CONTEXTS:-dev}
+      SILO_ENABLED: 'true'
+      SILO_ENDPOINT: http://silo:9000
+      SILO_BUCKET: ${SILO_BUCKET:-epatrimonio}
+      SILO_ACCESS_KEY: ${SILO_ACCESS_KEY:?Informe SILO_ACCESS_KEY}
+      SILO_SECRET_KEY: ${SILO_SECRET_KEY:?Informe SILO_SECRET_KEY}
       SPRING_DOCKER_COMPOSE_ENABLED: 'false'
     ports:
       - '127.0.0.1:${APP_PORT:-8080}:8080'
@@ -33,6 +38,8 @@ services:
       redis:
         condition: service_started
       vault:
+        condition: service_healthy
+      silo:
         condition: service_healthy
   mongodb:
     image: 'mongo:8.0'
@@ -78,7 +85,25 @@ services:
     image: 'redis:7.4'
     ports:
       - '127.0.0.1:${REDIS_PORT:-6379}:6379'
+  silo:
+    image: 'docker.io/pgsty/silo:latest'
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: ${SILO_ACCESS_KEY:?Informe SILO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${SILO_SECRET_KEY:?Informe SILO_SECRET_KEY}
+    healthcheck:
+      test: ['CMD', 'silo', 'healthcheck', 'ready']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    ports:
+      - '127.0.0.1:${SILO_API_PORT:-9000}:9000'
+      - '127.0.0.1:${SILO_CONSOLE_PORT:-9001}:9001'
+    volumes:
+      - silo-data:/data
 
 volumes:
   mongo-data:
   postgres-data:
+  silo-data:

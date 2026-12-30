@@ -5,11 +5,15 @@ import br.com.gmontinny.application.identity.IdentityStore;
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.application.patrimonio.PatrimonioStore;
 import br.com.gmontinny.application.relatorio.RelatorioDtos.*;
+import br.com.gmontinny.application.storage.ArquivoStoragePort;
 import br.com.gmontinny.domain.catalogo.*;
 import br.com.gmontinny.domain.patrimonio.*;
 import br.com.gmontinny.infrastructure.audit.Auditable;
 import org.springframework.stereotype.Service;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -31,15 +35,18 @@ public class RelatorioService {
     private final CatalogoStore catalogoStore;
     private final IdentityStore identityStore;
     private final RelatorioRendererPort renderer;
+    private final ArquivoStoragePort storage;
 
     public RelatorioService(PatrimonioStore patrimonioStore,
                             CatalogoStore catalogoStore,
                             IdentityStore identityStore,
-                            RelatorioRendererPort renderer) {
+                            RelatorioRendererPort renderer,
+                            ArquivoStoragePort storage) {
         this.patrimonioStore = patrimonioStore;
         this.catalogoStore = catalogoStore;
         this.identityStore = identityStore;
         this.renderer = renderer;
+        this.storage = storage;
     }
 
     @Auditable(operacao = "EMITIR_RELATORIO", recurso = "relatorios")
@@ -350,8 +357,29 @@ public class RelatorioService {
                 ctx.secretariaIdDoLocal(bem.getLocalId()),
                 List.of("Tombamento=" + bem.getId(), "Situação=" + situacaoTermo),
                 usuarioId);
+        BufferedImage fotoBem = carregarFotoBem(bem.getImagem());
+        if (fotoBem != null) {
+            params.put("FOTO_BEM_IMG", fotoBem);
+        }
 
         return renderizar("termo-responsabilidade", params, List.of(row), formato, "termo-responsabilidade-" + bemId);
+    }
+
+    private BufferedImage carregarFotoBem(String objectKey) {
+        if (objectKey == null || objectKey.isBlank()) return null;
+        try {
+            return storage.getObject(objectKey)
+                    .map(obj -> {
+                        try {
+                            return ImageIO.read(new ByteArrayInputStream(obj.content()));
+                        } catch (Exception e) {
+                            return null;
+                        }
+                    })
+                    .orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     @Auditable(operacao = "EMITIR_RELATORIO", recurso = "relatorios")

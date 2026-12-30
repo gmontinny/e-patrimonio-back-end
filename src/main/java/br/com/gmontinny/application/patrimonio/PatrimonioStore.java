@@ -1,6 +1,7 @@
 package br.com.gmontinny.application.patrimonio;
 
 import br.com.gmontinny.domain.patrimonio.Baixa;
+import br.com.gmontinny.domain.patrimonio.BemAnexo;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
 import br.com.gmontinny.domain.patrimonio.Ente;
 import br.com.gmontinny.domain.patrimonio.InventarioAnual;
@@ -68,4 +69,12 @@ public interface PatrimonioStore {
     Optional<InventarioAnual> findInventarioByUgExercicio(Long ugId, int exercicio);
     void saveItemInventario(InventarioAnual.ItemInventario item);
     List<InventarioAnual.ItemInventario> findItensByInventario(Long inventarioId);
+
+    // Fase 14 — Mídia e Anexos
+    void updateBemImagem(String bemId, String imagemKey);
+    BemAnexo saveAnexo(BemAnexo anexo);
+    Optional<BemAnexo> findAnexo(Long anexoId);
+    List<BemAnexo> findAnexosByBem(String bemId);
+    void deleteAnexo(Long anexoId, int expectedVersion);
+    boolean existsAnexoByBemAndTipo(String bemId, BemAnexo.TipoAnexo tipo);
 }

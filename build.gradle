@@ -26,6 +26,7 @@ ext {
     set('testcontainersVersion', "1.20.4")
     set('jasperreportsVersion', "7.1.1")
     set('ecjVersion', "3.47.0")
+    set('awsSdkVersion', "2.31.18")
 }
 
 dependencies {
@@ -50,6 +51,7 @@ dependencies {
     implementation "net.sf.jasperreports:jasperreports-fonts:${jasperreportsVersion}"
     implementation "net.sf.jasperreports:jasperreports-excel-poi:${jasperreportsVersion}"
     implementation "org.eclipse.jdt:ecj:${ecjVersion}"
+    implementation "software.amazon.awssdk:s3:${awsSdkVersion}"
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'

@@ -5,8 +5,9 @@ import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
+import org.springframework.web.multipart.MultipartFile;
 
-import java.util.Arrays;
+import java.io.InputStream;
 import java.util.Set;
 
 @Aspect
@@ -45,10 +46,20 @@ public class AuditAspect {
             if (SENSITIVE_PARAM_NAMES.contains(name.toLowerCase())) {
                 sb.append(name).append("=[REDACTED]");
             } else {
-                sb.append(name).append("=").append(args[i]);
+                sb.append(name).append("=").append(formatValue(args[i]));
             }
         }
         sb.append("]");
         return sb.toString();
+    }
+
+    private String formatValue(Object arg) {
+        if (arg == null) return "null";
+        if (arg instanceof byte[] bytes) return "[binary " + bytes.length + " bytes]";
+        if (arg instanceof InputStream) return "[binary stream]";
+        if (arg instanceof MultipartFile mf) {
+            return "[file name=" + mf.getOriginalFilename() + ", size=" + mf.getSize() + "]";
+        }
+        return String.valueOf(arg);
     }
 }

@@ -12,6 +12,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.net.URI;
 import java.util.stream.Collectors;
@@ -86,6 +87,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail illegalArgument(IllegalArgumentException ex) {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", ex.getMessage());
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ProblemDetail maxUploadSize(MaxUploadSizeExceededException ex) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "arquivo-muito-grande",
+                "Arquivo excede o tamanho máximo permitido para upload (10 MB).");
     }
 
     private ProblemDetail problem(HttpStatus status, String type, String detail) {
