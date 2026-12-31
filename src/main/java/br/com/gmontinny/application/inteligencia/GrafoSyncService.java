@@ -63,7 +63,7 @@ public class GrafoSyncService {
                 .map(u -> new NoUg(u.getId(), u.getEnteId(), u.getCodigo(), u.getNome()))
                 .toList();
         var secretarias = catalogoStore.findAllSecretarias().stream()
-                .map(s -> new NoSecretaria(s.getId(), s.getDescricao(), s.getSigla()))
+                .map(s -> new NoSecretaria(s.getId(), s.getDescricao(), s.getSigla(), s.getUnidadeGestoraId()))
                 .toList();
         var setores = catalogoStore.findAllSetores().stream()
                 .map(s -> new NoSetor(s.getId(), s.getSecretariaId(), s.getDescricao()))

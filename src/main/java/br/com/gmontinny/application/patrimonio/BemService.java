@@ -1,8 +1,12 @@
 package br.com.gmontinny.application.patrimonio;
 
+import br.com.gmontinny.application.catalogo.CatalogoStore;
 import br.com.gmontinny.application.inteligencia.GrafoInteligenciaPort;
 import br.com.gmontinny.application.inteligencia.GrafoSyncService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
+import br.com.gmontinny.domain.catalogo.Local;
+import br.com.gmontinny.domain.catalogo.Secretaria;
+import br.com.gmontinny.domain.catalogo.Setor;
 import br.com.gmontinny.domain.patrimonio.BemPatrimonial;
 import br.com.gmontinny.infrastructure.audit.Auditable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,18 +25,27 @@ public class BemService {
 
     private final BemStore bemStore;
     private final MovimentacaoStore movimentacaoStore;
+    private final CatalogoStore catalogoStore;
     private final ApplicationEventPublisher eventPublisher;
 
     public BemService(BemStore bemStore, MovimentacaoStore movimentacaoStore) {
-        this(bemStore, movimentacaoStore, null);
+        this(bemStore, movimentacaoStore, null, null);
+    }
+
+    public BemService(BemStore bemStore,
+                      MovimentacaoStore movimentacaoStore,
+                      ApplicationEventPublisher eventPublisher) {
+        this(bemStore, movimentacaoStore, null, eventPublisher);
     }
 
     @Autowired
     public BemService(BemStore bemStore,
                       MovimentacaoStore movimentacaoStore,
+                      CatalogoStore catalogoStore,
                       ApplicationEventPublisher eventPublisher) {
         this.bemStore = bemStore;
         this.movimentacaoStore = movimentacaoStore;
+        this.catalogoStore = catalogoStore;
         this.eventPublisher = eventPublisher;
     }
 
@@ -74,9 +87,10 @@ public class BemService {
         if (bemStore.existsBem(id)) throw new PatrimonioService.BemJaCadastrado("número de patrimônio já cadastrado");
         if (serial != null && !serial.isBlank() && bemStore.existsSerial(serial))
             throw new PatrimonioService.BemJaCadastrado("serial já cadastrado");
+        Long ugResolvida = resolverEValidarUgDoLocal(catalogoStore, localId, unidadeGestoraId);
         var bem = new BemPatrimonial(id, 0, serial, situacao, false, observacao, imagem,
                 materialId, modeloId, fornecedorId, localId, coordenada,
-                unidadeGestoraId, contaPcasp, tipoIncorporacao, dataAquisicao,
+                ugResolvida, contaPcasp, tipoIncorporacao, dataAquisicao,
                 numeroEmpenho, notaFiscal, processoAdministrativo, estadoConservacao, depreciavel);
         if (classificacaoInservibilidade != null) {
             bem.classificarInservibilidade(classificacaoInservibilidade);
@@ -130,5 +144,34 @@ public class BemService {
         if (bem.isStatusBaixa()) throw new IllegalStateException("bem tombado não pode ser excluído fisicamente; registre uma baixa formal");
         if (movimentacaoStore.existsBaixaByBem(id)) throw new IllegalStateException("bem tombado não pode ser excluído fisicamente; registre uma baixa formal");
         bemStore.deleteBem(id, version);
+    }
+
+    /**
+     * Valida a consistência hierárquica {@code Local → Setor → Secretaria → UnidadeGestora}.
+     * Quando o local pertence a uma secretaria vinculada a uma UG:
+     * - se {@code ugInformada} for informada e divergir, lança {@link IllegalArgumentException} (HTTP 422);
+     * - se {@code ugInformada} for omitida, preenche automaticamente com a UG da hierarquia do local.
+     */
+    static Long resolverEValidarUgDoLocal(CatalogoStore catalogoStore, Long localId, Long ugInformada) {
+        if (catalogoStore == null || localId == null) {
+            return ugInformada;
+        }
+        Long ugDaHierarquia = catalogoStore.findLocal(localId)
+                .map(Local::getSetorId)
+                .flatMap(catalogoStore::findSetor)
+                .map(Setor::getSecretariaId)
+                .flatMap(catalogoStore::findSecretaria)
+                .map(Secretaria::getUnidadeGestoraId)
+                .orElse(null);
+
+        if (ugDaHierarquia != null) {
+            if (ugInformada != null && !ugDaHierarquia.equals(ugInformada)) {
+                throw new IllegalArgumentException(
+                        "Unidade Gestora informada (" + ugInformada + ") diverge da Unidade Gestora ("
+                                + ugDaHierarquia + ") vinculada à secretaria do local " + localId);
+            }
+            return ugDaHierarquia;
+        }
+        return ugInformada;
     }
 }

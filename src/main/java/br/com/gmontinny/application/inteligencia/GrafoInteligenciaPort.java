@@ -55,7 +55,11 @@ public interface GrafoInteligenciaPort {
 
     record NoEnte(Long id, String nome, String uf, String codigoIbge, String esfera) {}
     record NoUg(Long id, Long enteId, String codigo, String nome) {}
-    record NoSecretaria(Long id, String descricao, String sigla) {}
+    record NoSecretaria(Long id, String descricao, String sigla, Long unidadeGestoraId) {
+        public NoSecretaria(Long id, String descricao, String sigla) {
+            this(id, descricao, sigla, null);
+        }
+    }
     record NoSetor(Long id, Long secretariaId, String descricao) {}
     record NoLocal(Long id, Long setorId, String descricao) {}
     record NoFornecedor(Long id, String razaoSocial, String cnpj) {}

@@ -5,7 +5,7 @@ public class Setor {
     private final Long id;
     private final int version;
     private String descricao;
-    private final Long secretariaId;
+    private Long secretariaId;
 
     public Setor(String descricao) { this(null, 0, descricao, null); }
 
@@ -24,6 +24,12 @@ public class Setor {
     }
 
     public void alterarDescricao(String descricao) { this.descricao = validar(descricao); }
+
+    public void alterar(String descricao, Long secretariaId) {
+        if (secretariaId != null && secretariaId <= 0) throw new IllegalArgumentException("secretariaId inválido");
+        this.descricao = validar(descricao);
+        this.secretariaId = secretariaId;
+    }
 
     private static String validar(String d) {
         String t = d == null ? "" : d.trim();

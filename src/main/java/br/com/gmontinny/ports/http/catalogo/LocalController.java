@@ -33,12 +33,15 @@ public class LocalController {
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'catalogo',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
-    @Operation(summary = "Listar locais", description = "Lista todos os locais cadastrados com suas coordenadas geográficas (cache Redis 1h). Requer permissão `catalogo:consultar`.")
+    @Operation(summary = "Listar locais",
+            description = "Lista os locais cadastrados com suas coordenadas geográficas (cache Redis 1h), com filtro opcional por `setorId` para navegação em cascata (`Setor → Local`). Requer permissão `catalogo:consultar`.")
     @ApiResponse(responseCode = "200", description = "Lista de locais retornada com sucesso.")
-    ResponseEntity<CollectionModel<LocalResponse>> listar() {
-        var items = service.listarLocais().stream().map(this::toResponse).toList();
+    public ResponseEntity<CollectionModel<LocalResponse>> listar(
+            @Parameter(description = "Filtrar locais vinculados a um Setor específico.", example = "1")
+            @RequestParam(required = false) Long setorId) {
+        var items = service.listarLocaisPorSetor(setorId).stream().map(this::toResponse).toList();
         return ResponseEntity.ok(CollectionModel.of(items,
-                linkTo(methodOn(LocalController.class).listar()).withSelfRel()));
+                linkTo(methodOn(LocalController.class).listar(setorId)).withSelfRel()));
     }
 
     @PostMapping
@@ -109,7 +112,7 @@ public class LocalController {
                 c != null ? c.latitude() : null,
                 c != null ? c.longitude() : null,
                 l.getVersion());
-        r.add(linkTo(methodOn(LocalController.class).listar()).withRel("locais"));
+        r.add(linkTo(methodOn(LocalController.class).listar(l.getSetorId())).withRel("locais"));
         return r;
     }
 

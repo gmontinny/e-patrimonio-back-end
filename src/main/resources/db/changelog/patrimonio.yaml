@@ -856,6 +856,27 @@ databaseChangeLog:
               CREATE INDEX IF NOT EXISTS idx_bem_imovel_geom
                 ON bem_imovel USING GIST (geom);
 
+  - changeSet:
+      id: patrimonio-13
+      author: gmontinny
+      changes:
+        - addColumn:
+            tableName: catalogo_secretaria
+            columns:
+              - column:
+                  name: unidade_gestora_id
+                  type: bigint
+                  constraints:
+                    nullable: true
+                    references: unidade_gestora(id)
+                    foreignKeyName: fk_secretaria_ug
+        - createIndex:
+            tableName: catalogo_secretaria
+            indexName: idx_secretaria_ug_id
+            columns:
+              - column:
+                  name: unidade_gestora_id
+
   # ==========================================================================
   # SEED OFICIAL — Entes Públicos de Mato Grosso (SICONFI + IBGE)
   # Estado de Mato Grosso + 142 Municípios de MT (143 entes, SQL idempotente).

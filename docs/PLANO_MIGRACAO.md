@@ -774,6 +774,25 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
   6. **Testes e Validação:** `Fase19RefatoracaoTests` cobrindo paginação server-side com `statusBaixa`, injeção de `ObjectMapper` em `BemImovelController`, modificadores `public` dos 4 controllers de identidade e serviços coesos sobre portas isoladas.
 - **Checkpoint:** **116 testes (23 suítes), 0 falhas**; zero *breaking changes* no Swagger/rotas `/api/v1/**`; stack Docker Compose reconstruída e validada ao vivo; **zero downgrades**.
 
+### Fase 20 — Fechamento da Hierarquia Organizacional (`Ente → UG → Secretaria → Setor → Local`) ✅
+**Objetivo:** Conectar formalmente `Secretaria` à sua `UnidadeGestora` (e consequentemente ao `Ente`), fechando a árvore organizacional única aplicável às esferas Municipal, Estadual e Federal e garantindo isolamento Multi-Ente e filtragem em cascata no Front-End e Tablet.
+
+- **Entregas realizadas:**
+  1. **Liquibase (`patrimonio-13` em `patrimonio.yaml`):**
+     - Adicionada coluna `unidade_gestora_id bigint` (`nullable: true` para retrocompatibilidade) na tabela `catalogo_secretaria`, com FK `fk_secretaria_ug` → `unidade_gestora(id)` e índice `idx_secretaria_ug_id`.
+  2. **Domínio, Persistência e Serviço (`Catalogo`):**
+     - Atualizados `Secretaria` (`unidadeGestoraId` opcional validado `> 0`, mantendo construtores anteriores), `Setor` (`alterar(descricao, secretariaId)`), `SecretariaEntity`, `CatalogoStore`, `JpaCatalogoStore` e `CatalogoService` (`criarSecretaria`, `alterarSecretaria`, `listarSecretariasPorUg`, `criarSetor`, `alterarSetor`, `listarSetoresPorSecretaria`, `listarLocaisPorSetor`, com `@CacheEvict`).
+  3. **API REST, HATEOAS & Filtros em Cascata (Zero Breaking Change):**
+     - `SecretariaController`: aceita/retorna `unidadeGestoraId` (`POST`/`PUT`/`GET`), suporta filtro `GET /api/v1/catalogo/secretarias?unidadeGestoraId=` e inclui link HATEOAS `setores`.
+     - `SetorController`: aceita/retorna `secretariaId` (`POST`/`PUT`/`GET`), suporta filtro `GET /api/v1/catalogo/setores?secretariaId=` e inclui link HATEOAS `locais`.
+     - `LocalController`: suporta filtro `GET /api/v1/catalogo/locais?setorId=`.
+     - `EnteController`: `UgResponse` inclui link HATEOAS `secretarias` apontando para `/api/v1/catalogo/secretarias?unidadeGestoraId={ugId}`.
+     - Projeção Neo4j (`GrafoSyncService` / `Neo4jGrafoAdapter`) atualizada para vincular `(:Secretaria)-[:PERTENCE_A]->(:UnidadeGestora)`.
+  4. **Consistência Patrimonial (`BemService` / `MovimentacaoService`):**
+     - No cadastro (`BemService.cadastrarBemCompleto`) e na transferência (`MovimentacaoService.transferirBem`), valida a cadeia `Local → Setor → Secretaria → UnidadeGestora`, rejeitando com `422` qualquer divergência entre a UG do bem e a UG do local, e preenchendo automaticamente `bem.unidadeGestoraId` quando omitido no tombamento.
+  5. **Testes e Validação:** `Fase20HierarquiaTests` validando `Secretaria.unidadeGestoraId`, filtros em cascata, preenchimento automático de UG e bloqueio `422` em cadastro e transferência entre UGs distintas.
+- **Checkpoint:** **120 testes (24 suítes), 0 falhas**; cadeia completa `Ente → UnidadeGestora → Secretaria → Setor → Local` com FK ativa no PostgreSQL/H2, filtros em cascata e links HATEOAS no Swagger, stack Docker Compose validada ao vivo e **zero downgrades**.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)

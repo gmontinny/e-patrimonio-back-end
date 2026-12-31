@@ -16,6 +16,9 @@ class SecretariaEntity {
     @Column(length = 20)
     String sigla;
 
+    @Column(name = "unidade_gestora_id")
+    Long unidadeGestoraId;
+
     @Version
     long version;
 }

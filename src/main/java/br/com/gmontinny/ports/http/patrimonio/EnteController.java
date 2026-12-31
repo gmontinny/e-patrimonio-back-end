@@ -168,6 +168,7 @@ public class EnteController {
     private UgResponse toUgResponse(UnidadeGestora ug) {
         var r = new UgResponse(ug.getId(), ug.getEnteId(), ug.getCodigo(), ug.getNome(), ug.getVersion());
         r.add(linkTo(methodOn(EnteController.class).buscar(ug.getEnteId())).withRel("ente"));
+        r.add(linkTo(methodOn(br.com.gmontinny.ports.http.catalogo.SecretariaController.class).listar(ug.getId())).withRel("secretarias"));
         return r;
     }
 

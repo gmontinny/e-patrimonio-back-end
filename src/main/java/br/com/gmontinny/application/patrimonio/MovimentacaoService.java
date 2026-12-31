@@ -1,5 +1,6 @@
 package br.com.gmontinny.application.patrimonio;
 
+import br.com.gmontinny.application.catalogo.CatalogoStore;
 import br.com.gmontinny.application.inteligencia.GrafoInteligenciaPort;
 import br.com.gmontinny.application.inteligencia.GrafoSyncService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
@@ -23,18 +24,27 @@ public class MovimentacaoService {
 
     private final BemStore bemStore;
     private final MovimentacaoStore movimentacaoStore;
+    private final CatalogoStore catalogoStore;
     private final ApplicationEventPublisher eventPublisher;
 
     public MovimentacaoService(BemStore bemStore, MovimentacaoStore movimentacaoStore) {
-        this(bemStore, movimentacaoStore, null);
+        this(bemStore, movimentacaoStore, null, null);
+    }
+
+    public MovimentacaoService(BemStore bemStore,
+                               MovimentacaoStore movimentacaoStore,
+                               ApplicationEventPublisher eventPublisher) {
+        this(bemStore, movimentacaoStore, null, eventPublisher);
     }
 
     @Autowired
     public MovimentacaoService(BemStore bemStore,
                                MovimentacaoStore movimentacaoStore,
+                               CatalogoStore catalogoStore,
                                ApplicationEventPublisher eventPublisher) {
         this.bemStore = bemStore;
         this.movimentacaoStore = movimentacaoStore;
+        this.catalogoStore = catalogoStore;
         this.eventPublisher = eventPublisher;
     }
 
@@ -43,6 +53,7 @@ public class MovimentacaoService {
                                        CoordenadaGeografica coordenadaDestino,
                                        LocalDate data, String usuarioId) {
         var bem = bemStore.findBem(bemId).orElseThrow(PatrimonioService.BemNaoEncontrado::new);
+        BemService.resolverEValidarUgDoLocal(catalogoStore, localDestinoId, bem.getUnidadeGestoraId());
         Long localOrigemId = bem.getLocalId();
         CoordenadaGeografica coordenadaOrigem = bem.getCoordenada();
         bem.transferir(localDestinoId, coordenadaDestino);

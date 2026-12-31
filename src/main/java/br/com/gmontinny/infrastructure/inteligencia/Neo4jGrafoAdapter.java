@@ -104,6 +104,13 @@ public class Neo4jGrafoAdapter implements GrafoInteligenciaPort, DisposableBean 
                 session.run("MERGE (s:Secretaria {id: $id}) SET s.descricao=$desc, s.sigla=$sigla",
                         Values.parameters("id", sec.id(), "desc", sec.descricao(), "sigla", nvl(sec.sigla()))).consume();
                 nos++;
+                if (sec.unidadeGestoraId() != null) {
+                    session.run("""
+                            MATCH (s:Secretaria {id: $id}), (u:UnidadeGestora {id: $ugId})
+                            MERGE (s)-[:PERTENCE_A]->(u)
+                            """, Values.parameters("id", sec.id(), "ugId", sec.unidadeGestoraId())).consume();
+                    arestas++;
+                }
             }
             for (var st : snapshot.setores()) {
                 session.run("MERGE (s:Setor {id: $id}) SET s.descricao=$desc",

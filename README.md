@@ -518,6 +518,7 @@ docker compose up -d --build app
 | 17 | Evolução de Organização Pública: `Secretaria.sigla` (`catalogo-3` + Jasper `SIGLA — Descrição`), `PUT` de Ente/UG com `@Version`, `scripts/import_entes_siconfi.py` + seed oficial MT (143 entes SICONFI/IBGE) e `POST /patrimonio/entes/importar` | ✅ |
 | 18 | Inteligência Patrimonial & IA: Neo4j GraphRAG CQRS (`--profile inteligencia`, `AccessMode.READ`), Radar de Anomalias CGE, Agente IA plugável (**Ollama** local / **Google Gemini**) + RAG normativo, `ai_audit_events`, `7-inteligencia` e `Neo4jGrafoIT` — 112 testes, 0 falhas | ✅ |
 | 19 | Refatoração de Coesão DDD & Hardening: paginação server-side em `bens` com `statusBaixa` + `HateoasPageBuilder.toPagedModelSlice`, injeção de `ObjectMapper` em `BemImovelController`, desmembramento de `AccountController` (4 controllers), `PatrimonioService` (6 serviços DDD) e `PatrimonioStore`/`JpaPatrimonioStore` (6 portas/adaptadores) com zero *breaking changes* — 116 testes, 0 falhas | ✅ |
+| 20 | Fechamento da Hierarquia Organizacional (`Ente → UG → Secretaria → Setor → Local`): `patrimonio-13` (`catalogo_secretaria.unidade_gestora_id` + FK), filtros em cascata (`?unidadeGestoraId=`, `?secretariaId=`, `?setorId=`), links HATEOAS entre níveis e consistência automática UG × Local em `BemService`/`MovimentacaoService` — 120 testes, 0 falhas | ✅ |
 
 ---
 

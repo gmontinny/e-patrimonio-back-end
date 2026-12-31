@@ -159,13 +159,21 @@ public class JpaCatalogoStore implements CatalogoStore {
     public List<Secretaria> findAllSecretarias() {
         return em.createQuery("select s from SecretariaEntity s", SecretariaEntity.class)
                 .getResultList().stream()
-                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla)).toList();
+                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla, e.unidadeGestoraId)).toList();
+    }
+
+    @Override
+    public List<Secretaria> findSecretariasByUg(Long unidadeGestoraId) {
+        return em.createQuery("select s from SecretariaEntity s where s.unidadeGestoraId = :ugId", SecretariaEntity.class)
+                .setParameter("ugId", unidadeGestoraId)
+                .getResultList().stream()
+                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla, e.unidadeGestoraId)).toList();
     }
 
     @Override
     public Optional<Secretaria> findSecretaria(Long id) {
         return Optional.ofNullable(em.find(SecretariaEntity.class, id))
-                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla));
+                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla, e.unidadeGestoraId));
     }
 
     @Override
@@ -173,16 +181,18 @@ public class JpaCatalogoStore implements CatalogoStore {
         var e = new SecretariaEntity();
         e.descricao = secretaria.getDescricao();
         e.sigla = secretaria.getSigla();
+        e.unidadeGestoraId = secretaria.getUnidadeGestoraId();
         em.persist(e); em.flush();
         return e.id;
     }
 
     @Override
-    public void updateSecretaria(Long id, String descricao, String sigla, int expectedVersion) {
+    public void updateSecretaria(Long id, String descricao, String sigla, Long unidadeGestoraId, int expectedVersion) {
         var e = require(em.find(SecretariaEntity.class, id), "secretaria");
         checkVersion(e.version, expectedVersion);
         e.descricao = descricao;
         e.sigla = sigla;
+        e.unidadeGestoraId = unidadeGestoraId;
     }
 
     @Override
@@ -197,6 +207,14 @@ public class JpaCatalogoStore implements CatalogoStore {
     @Override
     public List<Setor> findAllSetores() {
         return em.createQuery("select s from SetorEntity s", SetorEntity.class)
+                .getResultList().stream()
+                .map(e -> new Setor(e.id, (int) e.version, e.descricao, e.secretariaId)).toList();
+    }
+
+    @Override
+    public List<Setor> findSetoresBySecretaria(Long secretariaId) {
+        return em.createQuery("select s from SetorEntity s where s.secretariaId = :secId", SetorEntity.class)
+                .setParameter("secId", secretariaId)
                 .getResultList().stream()
                 .map(e -> new Setor(e.id, (int) e.version, e.descricao, e.secretariaId)).toList();
     }
@@ -217,10 +235,11 @@ public class JpaCatalogoStore implements CatalogoStore {
     }
 
     @Override
-    public void updateSetor(Long id, String descricao, int expectedVersion) {
+    public void updateSetor(Long id, String descricao, Long secretariaId, int expectedVersion) {
         var e = require(em.find(SetorEntity.class, id), "setor");
         checkVersion(e.version, expectedVersion);
         e.descricao = descricao;
+        e.secretariaId = secretariaId;
     }
 
     @Override
@@ -311,6 +330,14 @@ public class JpaCatalogoStore implements CatalogoStore {
     @Override
     public List<Local> findAllLocais() {
         return em.createQuery("select l from LocalEntity l", LocalEntity.class)
+                .getResultList().stream()
+                .map(this::toLocal).toList();
+    }
+
+    @Override
+    public List<Local> findLocaisBySetor(Long setorId) {
+        return em.createQuery("select l from LocalEntity l where l.setorId = :setorId", LocalEntity.class)
+                .setParameter("setorId", setorId)
                 .getResultList().stream()
                 .map(this::toLocal).toList();
     }

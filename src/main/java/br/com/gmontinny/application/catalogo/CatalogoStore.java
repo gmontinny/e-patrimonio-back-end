@@ -30,19 +30,27 @@ public interface CatalogoStore {
 
     // Secretaria
     List<Secretaria> findAllSecretarias();
+    List<Secretaria> findSecretariasByUg(Long unidadeGestoraId);
     Optional<Secretaria> findSecretaria(Long id);
     Long saveSecretaria(Secretaria secretaria);
-    void updateSecretaria(Long id, String descricao, String sigla, int expectedVersion);
+    void updateSecretaria(Long id, String descricao, String sigla, Long unidadeGestoraId, int expectedVersion);
+    default void updateSecretaria(Long id, String descricao, String sigla, int expectedVersion) {
+        updateSecretaria(id, descricao, sigla, null, expectedVersion);
+    }
     default void updateSecretaria(Long id, String descricao, int expectedVersion) {
-        updateSecretaria(id, descricao, null, expectedVersion);
+        updateSecretaria(id, descricao, null, null, expectedVersion);
     }
     void deleteSecretaria(Long id, int expectedVersion);
 
     // Setor
     List<Setor> findAllSetores();
+    List<Setor> findSetoresBySecretaria(Long secretariaId);
     Optional<Setor> findSetor(Long id);
     Long saveSetor(Setor setor);
-    void updateSetor(Long id, String descricao, int expectedVersion);
+    void updateSetor(Long id, String descricao, Long secretariaId, int expectedVersion);
+    default void updateSetor(Long id, String descricao, int expectedVersion) {
+        updateSetor(id, descricao, null, expectedVersion);
+    }
     void deleteSetor(Long id, int expectedVersion);
 
     // Material
@@ -61,6 +69,7 @@ public interface CatalogoStore {
 
     // Local
     List<Local> findAllLocais();
+    List<Local> findLocaisBySetor(Long setorId);
     Optional<Local> findLocal(Long id);
     Long saveLocal(Local local);
     void updateLocal(Long id, String descricao, int expectedVersion);
