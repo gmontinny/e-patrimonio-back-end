@@ -52,12 +52,16 @@ public interface PatrimonioStore {
     List<BemPatrimonial> findBensByUg(Long ugId);
     List<Baixa> findBaixasByUg(Long ugId);
 
-    // Fase 8
+    // Fase 8 & Fase 17
     Ente saveEnte(Ente ente);
+    Ente updateEnte(Ente ente, int expectedVersion);
     Optional<Ente> findEnte(Long id);
+    Optional<Ente> findEnteByCodigoIbge(String codigoIbge);
+    boolean existsEnteByCnpj(String cnpj);
     List<Ente> findAllEntes();
 
     UnidadeGestora saveUnidadeGestora(UnidadeGestora ug);
+    UnidadeGestora updateUnidadeGestora(UnidadeGestora ug, int expectedVersion);
     Optional<UnidadeGestora> findUnidadeGestora(Long id);
     List<UnidadeGestora> findUnidadesGestorasByEnte(Long enteId);
     List<UnidadeGestora> findAllUnidadesGestoras();

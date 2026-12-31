@@ -1,5 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
+import br.com.gmontinny.application.patrimonio.EnteImportacaoService;
 import br.com.gmontinny.application.patrimonio.PatrimonioService;
 import br.com.gmontinny.domain.patrimonio.Ente;
 import br.com.gmontinny.domain.patrimonio.UnidadeGestora;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.RepresentationModel;
@@ -25,12 +27,16 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 
 @RestController
 @RequestMapping("/api/v1/patrimonio/entes")
-@Tag(name = "Patrimônio — Entes e Unidades Gestoras", description = "Hierarquia pública Multi-Ente / Multi-UF (`Ente` → `Unidade Gestora`) para conformidade MCASP/PCASP e prestação de contas.")
+@Tag(name = "Patrimônio — Entes e Unidades Gestoras", description = "Hierarquia pública Multi-Ente / Multi-UF (`Ente` → `Unidade Gestora`) para conformidade MCASP/PCASP, edição com controle de concorrência e importação oficial SICONFI + IBGE.")
 public class EnteController {
 
     private final PatrimonioService service;
+    private final EnteImportacaoService importacaoService;
 
-    public EnteController(PatrimonioService service) { this.service = service; }
+    public EnteController(PatrimonioService service, EnteImportacaoService importacaoService) {
+        this.service = service;
+        this.importacaoService = importacaoService;
+    }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
@@ -70,6 +76,41 @@ public class EnteController {
         return ResponseEntity.created(uri).body(toResponse(ente));
     }
 
+    @PutMapping("/{id}")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
+    @Operation(summary = "Atualizar ente público", description = "Atualiza nome, UF, código IBGE, esfera e CNPJ de um ente público existente. Exige `version` para optimistic locking. Requer permissão `patrimonio:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Ente atualizado com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Ente não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "409", description = "Conflito de versão (`@Version`).", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Dados inválidos.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<EnteResponse> atualizar(
+            @Parameter(description = "ID do ente.", example = "1") @PathVariable Long id,
+            @Valid @RequestBody EnteAlterarRequest req) {
+        var ente = service.alterarEnte(id, req.nome(), req.uf(), req.codigoIbge(),
+                Ente.Esfera.valueOf(req.esfera()), req.cnpj(), req.version());
+        return ResponseEntity.ok(toResponse(ente));
+    }
+
+    @PostMapping("/importar")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).CREATE)")
+    @Operation(summary = "Importar entes oficiais (SICONFI + IBGE)",
+            description = "Consulta as APIs oficiais do Tesouro Nacional (SICONFI) e do IBGE e importa de forma idempotente (sem sobrescrever registros já cadastrados) os entes da UF informada (ex.: `MT`) ou de todo o Brasil (`ALL`). Requer permissão `patrimonio:inserir`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Importação concluída com resumo quantitativo."),
+            @ApiResponse(responseCode = "422", description = "Parâmetro `uf` inválido.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<ImportacaoEntesResponse> importar(
+            @Parameter(description = "Sigla da UF (2 letras, padrão `MT`) ou `ALL` para importar todos os entes brasileiros.", example = "MT")
+            @RequestParam(defaultValue = "MT") String uf) {
+        var resumo = importacaoService.importarPorUf(uf);
+        var resp = new ImportacaoEntesResponse(resumo.uf(), resumo.importados(),
+                resumo.ignoradosJaExistentes(), resumo.totalConsultados());
+        resp.add(linkTo(methodOn(EnteController.class).listar()).withRel("entes"));
+        return ResponseEntity.ok(resp);
+    }
+
     @GetMapping("/{enteId}/unidades-gestoras")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")
     @Operation(summary = "Listar unidades gestoras do ente", description = "Lista todas as unidades gestoras (UGs) vinculadas a um ente. Requer permissão `patrimonio:consultar`.")
@@ -99,6 +140,23 @@ public class EnteController {
         return ResponseEntity.created(uri).body(toUgResponse(ug));
     }
 
+    @PutMapping("/{enteId}/unidades-gestoras/{ugId}")
+    @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).UPDATE)")
+    @Operation(summary = "Atualizar unidade gestora", description = "Atualiza código e nome de uma Unidade Gestora vinculada ao ente informado. Exige `version` para optimistic locking. Requer permissão `patrimonio:alterar`.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Unidade gestora atualizada com sucesso."),
+            @ApiResponse(responseCode = "404", description = "Ente ou unidade gestora não encontrado.", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "409", description = "Conflito de versão (`@Version`).", content = @Content(mediaType = "application/problem+json")),
+            @ApiResponse(responseCode = "422", description = "Dados inválidos.", content = @Content(mediaType = "application/problem+json"))
+    })
+    ResponseEntity<UgResponse> atualizarUg(
+            @Parameter(description = "ID do ente.", example = "1") @PathVariable Long enteId,
+            @Parameter(description = "ID da unidade gestora.", example = "1") @PathVariable Long ugId,
+            @Valid @RequestBody UgAlterarRequest req) {
+        var ug = service.alterarUnidadeGestora(enteId, ugId, req.codigo(), req.nome(), req.version());
+        return ResponseEntity.ok(toUgResponse(ug));
+    }
+
     private EnteResponse toResponse(Ente e) {
         var r = new EnteResponse(e.getId(), e.getNome(), e.getUf(), e.getCodigoIbge(),
                 e.getEsfera().name(), e.getCnpj(), e.getVersion());
@@ -121,10 +179,40 @@ public class EnteController {
             @Schema(description = "Esfera governamental.", example = "MUNICIPAL", allowableValues = {"FEDERAL", "ESTADUAL", "MUNICIPAL"}) @NotBlank String esfera,
             @Schema(description = "CNPJ do ente.", example = "03.533.064/0001-46") @NotBlank @Size(max = 18) String cnpj) {}
 
+    @Schema(name = "EnteAlterarRequest", description = "Dados para atualização de ente federativo com controle de concorrência.")
+    record EnteAlterarRequest(
+            @Schema(description = "Nome oficial do ente público.", example = "Prefeitura Municipal de Cuiabá") @NotBlank @Size(max = 150) String nome,
+            @Schema(description = "Sigla da Unidade Federativa (2 letras).", example = "MT") @NotBlank @Size(min = 2, max = 2) String uf,
+            @Schema(description = "Código oficial do IBGE.", example = "5103403") @NotBlank @Size(max = 10) String codigoIbge,
+            @Schema(description = "Esfera governamental.", example = "MUNICIPAL", allowableValues = {"FEDERAL", "ESTADUAL", "MUNICIPAL"}) @NotBlank String esfera,
+            @Schema(description = "CNPJ do ente.", example = "03.533.064/0001-46") @NotBlank @Size(max = 18) String cnpj,
+            @Schema(description = "Versão atual do registro (`@Version`).", example = "0") @NotNull Integer version) {}
+
     @Schema(name = "UgRequest", description = "Dados para cadastro de Unidade Gestora.")
     record UgRequest(
             @Schema(description = "Código identificador da UG dentro do ente.", example = "UG-0101") @NotBlank @Size(max = 20) String codigo,
             @Schema(description = "Nome da Unidade Gestora.", example = "Secretaria Municipal de Fazenda") @NotBlank @Size(max = 150) String nome) {}
+
+    @Schema(name = "UgAlterarRequest", description = "Dados para atualização de Unidade Gestora com controle de concorrência.")
+    record UgAlterarRequest(
+            @Schema(description = "Código identificador da UG dentro do ente.", example = "UG-0101") @NotBlank @Size(max = 20) String codigo,
+            @Schema(description = "Nome da Unidade Gestora.", example = "Secretaria Municipal de Fazenda e Planejamento") @NotBlank @Size(max = 150) String nome,
+            @Schema(description = "Versão atual do registro (`@Version`).", example = "0") @NotNull Integer version) {}
+
+    @Schema(name = "ImportacaoEntesResponse", description = "Resumo quantitativo da importação oficial SICONFI + IBGE.")
+    static class ImportacaoEntesResponse extends RepresentationModel<ImportacaoEntesResponse> {
+        @Schema(description = "UF consultada (`MT`, `SP`, ..., ou `ALL`).", example = "MT") public final String uf;
+        @Schema(description = "Quantidade de novos entes inseridos.", example = "142") public final int importados;
+        @Schema(description = "Quantidade de entes já existentes ignorados (idempotência).", example = "1") public final int ignoradosJaExistentes;
+        @Schema(description = "Total de entes retornados pela API oficial.", example = "143") public final int totalConsultados;
+
+        ImportacaoEntesResponse(String uf, int importados, int ignoradosJaExistentes, int totalConsultados) {
+            this.uf = uf;
+            this.importados = importados;
+            this.ignoradosJaExistentes = ignoradosJaExistentes;
+            this.totalConsultados = totalConsultados;
+        }
+    }
 
     @Schema(name = "EnteResponse", description = "Representação HATEOAS de um ente público.")
     static class EnteResponse extends RepresentationModel<EnteResponse> {

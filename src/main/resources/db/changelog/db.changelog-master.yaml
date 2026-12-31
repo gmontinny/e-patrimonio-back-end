@@ -496,6 +496,32 @@ databaseChangeLog:
               - column: {name: pode_excluir, valueBoolean: true}
               - column: {name: version, valueNumeric: 0}
 
+  # ==========================================================================
+  # SEED v5 — Recurso `inteligencia` (Fase 18) + permissão total para o ADMIN
+  # ==========================================================================
+  - changeSet:
+      id: auth-seed-5
+      author: gmontinny
+      context: "!test"
+      changes:
+        - insert:
+            tableName: auth_recurso
+            columns:
+              - column: {name: nome, value: inteligencia}
+              - column: {name: descricao, value: 'Inteligência Patrimonial — Agente IA, GraphRAG e Radar CGE'}
+              - column: {name: ordem, valueNumeric: 9}
+              - column: {name: version, valueNumeric: 0}
+        - insert:
+            tableName: auth_permissao
+            columns:
+              - column: {name: user_id, value: 00000000-0000-0000-0000-000000000001}
+              - column: {name: recurso_id, valueComputed: (SELECT id FROM auth_recurso WHERE nome = 'inteligencia')}
+              - column: {name: pode_inserir, valueBoolean: true}
+              - column: {name: pode_consultar, valueBoolean: true}
+              - column: {name: pode_alterar, valueBoolean: true}
+              - column: {name: pode_excluir, valueBoolean: true}
+              - column: {name: version, valueNumeric: 0}
+
   - include:
       file: classpath:db/changelog/catalogo.yaml
 

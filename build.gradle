@@ -55,12 +55,14 @@ dependencies {
     implementation "net.sf.jasperreports:jasperreports-excel-poi:${jasperreportsVersion}"
     implementation "org.eclipse.jdt:ecj:${ecjVersion}"
     implementation "software.amazon.awssdk:s3:${awsSdkVersion}"
+    implementation 'org.neo4j.driver:neo4j-java-driver'
     runtimeOnly 'org.postgresql:postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation "org.testcontainers:junit-jupiter:${testcontainersVersion}"
     testImplementation "org.testcontainers:postgresql:${testcontainersVersion}"
     testImplementation "org.testcontainers:mongodb:${testcontainersVersion}"
+    testImplementation "org.testcontainers:neo4j:${testcontainersVersion}"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testRuntimeOnly 'com.h2database:h2'
 }

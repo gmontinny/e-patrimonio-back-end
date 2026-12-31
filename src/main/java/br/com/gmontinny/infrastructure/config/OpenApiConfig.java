@@ -128,6 +128,16 @@ public class OpenApiConfig {
                 .build();
     }
 
+    @Bean
+    public GroupedOpenApi inteligenciaGroup() {
+        return GroupedOpenApi.builder()
+                .group("7-inteligencia")
+                .displayName("7. Inteligência Patrimonial & IA")
+                .pathsToMatch("/api/v1/inteligencia/**")
+                .addOpenApiCustomizer(globalResponsesCustomizer())
+                .build();
+    }
+
     private OpenApiCustomizer globalResponsesCustomizer() {
         return openApi -> {
             if (openApi.getComponents() == null) {

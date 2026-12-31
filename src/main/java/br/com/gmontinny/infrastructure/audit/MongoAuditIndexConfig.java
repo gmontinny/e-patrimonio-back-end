@@ -32,7 +32,11 @@ public class MongoAuditIndexConfig {
             ops.createIndex(new Index().on("userId", Sort.Direction.ASC).on("timestamp", Sort.Direction.DESC).named("idx_audit_user_ts"));
             ops.createIndex(new Index().on("recurso", Sort.Direction.ASC).on("timestamp", Sort.Direction.DESC).named("idx_audit_recurso_ts"));
             ops.createIndex(new Index().on("correlationId", Sort.Direction.ASC).named("idx_audit_correlation_id"));
-            log.info("Índices de auditoria MongoDB verificados em 'audit_events'.");
+            var aiOps = mongoTemplate.indexOps(AiAuditEvent.class);
+            aiOps.createIndex(new Index().on("timestamp", Sort.Direction.DESC).named("idx_ai_audit_timestamp"));
+            aiOps.createIndex(new Index().on("userId", Sort.Direction.ASC).on("timestamp", Sort.Direction.DESC).named("idx_ai_audit_user_ts"));
+            aiOps.createIndex(new Index().on("correlationId", Sort.Direction.ASC).named("idx_ai_audit_correlation_id"));
+            log.info("Índices de auditoria MongoDB verificados em 'audit_events' e 'ai_audit_events'.");
         } catch (Exception e) {
             log.debug("Ignorando criação de índices MongoDB (banco indisponível em teste): {}", e.getMessage());
         }

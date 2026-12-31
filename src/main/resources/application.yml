@@ -85,6 +85,28 @@ app:
     from: ${MAIL_FROM:no-reply@epatrimonio.local}
     reset-url-base: ${APP_RESET_URL_BASE:http://localhost:4200/reset-password}
 
+ai:
+  provider: ${AI_PROVIDER:disabled}
+  rate-limit-per-minute: ${AI_RATE_LIMIT_PER_MINUTE:20}
+  ollama:
+    base-url: ${OLLAMA_BASE_URL:http://localhost:${OLLAMA_PORT:11434}}
+    chat-model: ${OLLAMA_CHAT_MODEL:qwen2.5:14b}
+    vision-model: ${OLLAMA_VISION_MODEL:qwen2.5vl:7b}
+  gemini:
+    api-key: ${GEMINI_API_KEY:}
+    base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com/v1beta}
+    project-id: ${GEMINI_PROJECT_ID:}
+    location: ${GEMINI_LOCATION:southamerica-east1}
+    chat-model: ${GEMINI_CHAT_MODEL:gemini-2.5-pro}
+    fast-model: ${GEMINI_FAST_MODEL:gemini-2.5-flash}
+
+neo4j:
+  enabled: ${NEO4J_ENABLED:false}
+  uri: ${NEO4J_URI:bolt://localhost:${NEO4J_BOLT_PORT:7687}}
+  username: ${NEO4J_USERNAME:neo4j}
+  password: ${NEO4J_PASSWORD:}
+  database: ${NEO4J_DATABASE:neo4j}
+
 management:
   health:
     mail:

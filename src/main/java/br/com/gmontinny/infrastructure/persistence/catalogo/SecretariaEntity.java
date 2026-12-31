@@ -13,6 +13,9 @@ class SecretariaEntity {
     @Column(nullable = false, length = 255)
     String descricao;
 
+    @Column(length = 20)
+    String sigla;
+
     @Version
     long version;
 }

@@ -855,3 +855,19 @@ databaseChangeLog:
             sql: >
               CREATE INDEX IF NOT EXISTS idx_bem_imovel_geom
                 ON bem_imovel USING GIST (geom);
+
+  # ==========================================================================
+  # SEED OFICIAL — Entes Públicos de Mato Grosso (SICONFI + IBGE)
+  # Estado de Mato Grosso + 142 Municípios de MT (143 entes, SQL idempotente).
+  # Aplicado em todos os ambientes exceto `test`.
+  # ==========================================================================
+  - changeSet:
+      id: patrimonio-seed-entes-mt
+      author: gmontinny
+      context: "!test"
+      changes:
+        - sqlFile:
+            path: db/changelog/seed/entes-mt-seed.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: true

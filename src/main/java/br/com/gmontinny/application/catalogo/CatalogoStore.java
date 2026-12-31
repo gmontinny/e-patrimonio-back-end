@@ -32,7 +32,10 @@ public interface CatalogoStore {
     List<Secretaria> findAllSecretarias();
     Optional<Secretaria> findSecretaria(Long id);
     Long saveSecretaria(Secretaria secretaria);
-    void updateSecretaria(Long id, String descricao, int expectedVersion);
+    void updateSecretaria(Long id, String descricao, String sigla, int expectedVersion);
+    default void updateSecretaria(Long id, String descricao, int expectedVersion) {
+        updateSecretaria(id, descricao, null, expectedVersion);
+    }
     void deleteSecretaria(Long id, int expectedVersion);
 
     // Setor

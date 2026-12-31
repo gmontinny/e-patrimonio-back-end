@@ -35,6 +35,19 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-no-reply@epatrimonio.local}
       APP_RESET_URL_BASE: ${APP_RESET_URL_BASE:-http://localhost:4200/reset-password}
+      AI_PROVIDER: ${AI_PROVIDER:-disabled}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen2.5:14b}
+      OLLAMA_VISION_MODEL: ${OLLAMA_VISION_MODEL:-qwen2.5vl:7b}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_PROJECT_ID: ${GEMINI_PROJECT_ID:-}
+      GEMINI_LOCATION: ${GEMINI_LOCATION:-southamerica-east1}
+      GEMINI_CHAT_MODEL: ${GEMINI_CHAT_MODEL:-gemini-2.5-pro}
+      GEMINI_FAST_MODEL: ${GEMINI_FAST_MODEL:-gemini-2.5-flash}
+      NEO4J_ENABLED: ${NEO4J_ENABLED:-false}
+      NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
+      NEO4J_USERNAME: ${NEO4J_USERNAME:-neo4j}
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD:-}
       SPRING_DOCKER_COMPOSE_ENABLED: 'false'
     healthcheck:
       test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:8080/actuator/health/readiness']
@@ -116,8 +129,35 @@ services:
       - '127.0.0.1:${SILO_CONSOLE_PORT:-9001}:9001'
     volumes:
       - silo-data:/data
+  neo4j:
+    image: 'neo4j:5-community'
+    profiles: ['inteligencia']
+    environment:
+      NEO4J_AUTH: '${NEO4J_USERNAME:-neo4j}/${NEO4J_PASSWORD:-patrimonio_neo4j}'
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:7474 || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    ports:
+      - '127.0.0.1:${NEO4J_HTTP_PORT:-7474}:7474'
+      - '127.0.0.1:${NEO4J_BOLT_PORT:-7687}:7687'
+    volumes:
+      - neo4j-data:/data
+  ollama:
+    image: 'ollama/ollama:latest'
+    profiles: ['inteligencia']
+    ports:
+      - '127.0.0.1:${OLLAMA_PORT:-11434}:11434'
+    volumes:
+      - ollama-data:/root/.ollama
 
 volumes:
   mongo-data:
   postgres-data:
   silo-data:
+  neo4j-data:
+  ollama-data:

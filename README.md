@@ -16,11 +16,12 @@ Migração do sistema legado de controle patrimonial para **Spring Boot 4.x** e 
 | Secrets | HashiCorp Vault 1.17 |
 | Relatórios Oficiais | JasperReports 7.1.1 (PDF + XLSX) + ECJ 3.47.0 (Java 25, sem SQL nos `.jrxml` — `JRBeanCollectionDataSource`) |
 | Object Storage (Mídia/Anexos) | Silo (`pgsty/silo`, S3-compatible) + AWS SDK v2 (`software.amazon.awssdk:s3`) |
+| Inteligência Patrimonial & IA | Neo4j 5 Community (`neo4j-java-driver`, CQRS opcional) + Agente IA plugável (**Ollama** local / **Google Gemini**) + Radar CGE + RAG Normativo |
 | Observabilidade | Spring Boot Actuator (`/actuator/health`, `/actuator/prometheus`), Micrometer Prometheus, `X-Correlation-Id` + `MDC` |
 | Documentação API | SpringDoc OpenAPI 3 (Swagger UI) |
 | Mapeamento | Mapeamento manual (Request/Response DTOs nos controllers) |
 | Geoespacial | Hibernate Spatial + JTS (PostGIS) |
-| Testes | JUnit 5 + Testcontainers 1.20.4 (PostGIS + MongoDB) |
+| Testes | JUnit 5 + Testcontainers 1.20.4 (PostGIS + MongoDB + Redis + Silo + Neo4j) |
 | Validação | Jakarta Validation (Bean Validation) |
 | Hypermedia | Spring HATEOAS |
 | Rate Limit | Bucket4j 8.10.1 + Redis (LettuceBasedProxyManager) |
@@ -103,6 +104,10 @@ cp .env.example .env
 | `SILO_API_PORT` / `SILO_CONSOLE_PORT` | Portas do Silo (API S3 `9000` e Console Web `9001` em `127.0.0.1`) |
 | `SILO_BUCKET` | Bucket S3 utilizado para fotos e anexos (padrão: `epatrimonio`) |
 | `SILO_ACCESS_KEY` / `SILO_SECRET_KEY` | Credenciais S3 do Silo (sobrescritas pelo Vault em produção via `storage.silo.*`) |
+| `AI_PROVIDER` | Provedor do Agente IA: `ollama` (local), `gemini` (Google Cloud) ou `disabled` (padrão) |
+| `OLLAMA_BASE_URL` / `OLLAMA_CHAT_MODEL` / `OLLAMA_VISION_MODEL` | Endpoint e modelos locais do Ollama (perfil opcional `--profile inteligencia`) |
+| `GEMINI_API_KEY` / `GEMINI_CHAT_MODEL` / `GEMINI_FAST_MODEL` | Credencial (via Vault em produção) e modelos Google Gemini (`gemini-2.5-pro` / `gemini-2.5-flash`) |
+| `NEO4J_ENABLED` / `NEO4J_URI` / `NEO4J_USERNAME` / `NEO4J_PASSWORD` | Ativa projeção analítica CQRS no Neo4j (`false` por padrão — degradação graciosa) |
 
 Gerar uma chave JWT segura:
 
@@ -154,7 +159,7 @@ O banco sobe com um usuário administrador pré-cadastrado via Liquibase (change
 | Email | `admin@epatrimonio.local` |
 | ID | `00000000-0000-0000-0000-000000000001` |
 
-O admin possui permissão total (`inserir + consultar + alterar + excluir`) em todos os 8 recursos: `accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`, `relatorios`.
+O admin possui permissão total (`inserir + consultar + alterar + excluir`) em todos os 9 recursos: `accounts`, `roles`, `recursos`, `permissoes`, `catalogo`, `patrimonio`, `integracao_tce`, `relatorios`, `inteligencia`.
 
 > **Troque a senha imediatamente após o primeiro login:**
 > `PUT /api/v1/accounts/00000000-0000-0000-0000-000000000001/password`
@@ -270,7 +275,7 @@ Após subir a aplicação:
 http://localhost:8080/swagger-ui.html
 ```
 
-A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **65 paths** em 7 seletores no dropdown **Select a definition**:
+A documentação OpenAPI 3 (`OpenApiConfig`) organiza os endpoints em **8 seletores** no dropdown **Select a definition**:
 
 - **0. Todos os Endpoints** (visão completa padrão — `/api/v1/**`)
 - **1. Autenticação** (`/api/v1/auth/**`)
@@ -279,6 +284,7 @@ A documentação OpenAPI 3 (`OpenApiConfig`) organiza os **65 paths** em 7 selet
 - **4. Patrimônio** (`/api/v1/patrimonio/**`)
 - **5. Integração TCE** (`/api/v1/integracao/tce/**`)
 - **6. Relatórios Oficiais** (`/api/v1/relatorios/**`)
+- **7. Inteligência Patrimonial & IA** (`/api/v1/inteligencia/**`)
 
 Todos os 20 controllers e DTOs possuem `@Tag`, `@Operation`, `@Parameter`, `@Schema` (com descrições, valores permitidos e exemplos reais para *Try it out*) e respostas padronizadas (`200`/`201`/`204` + erros `ProblemDetail` RFC 9457 `401`, `403`, `404`, `409`, `422` e `429` com `Retry-After`). Os endpoints públicos (`/api/v1/auth/login` e `/api/v1/auth/refresh`) são marcados sem exigência de Bearer token.
 
@@ -375,8 +381,11 @@ Todos os endpoints de patrimônio exigem permissão no recurso `patrimonio`.
 | `GET` | `/api/v1/patrimonio/entes` | Lista entes |
 | `POST` | `/api/v1/patrimonio/entes` | Cadastra ente |
 | `GET` | `/api/v1/patrimonio/entes/{id}` | Busca ente |
+| `PUT` | `/api/v1/patrimonio/entes/{id}` | Atualiza ente existente (com `@Version`) |
+| `POST` | `/api/v1/patrimonio/entes/importar?uf=MT` | Importação oficial idempotente de entes públicos via SICONFI + IBGE (`uf=MT` ou `ALL`) |
 | `GET` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Lista UGs do ente |
 | `POST` | `/api/v1/patrimonio/entes/{id}/unidades-gestoras` | Cadastra UG no ente |
+| `PUT` | `/api/v1/patrimonio/entes/{enteId}/unidades-gestoras/{ugId}` | Atualiza UG existente (com `@Version`) |
 | `POST` | `/api/v1/patrimonio/inventarios` | Cria inventário anual |
 | `GET` | `/api/v1/patrimonio/inventarios` | Lista inventários paginados (`PagedModel`) por UG e exercício |
 | `GET` | `/api/v1/patrimonio/inventarios/{id}` | Busca inventário |
@@ -422,6 +431,25 @@ Todos os endpoints exigem permissão `relatorios:consultar`, aceitam `?formato=P
 | `GET` | `/api/v1/relatorios/depreciacao/pcasp` | Demonstrativo contábil de depreciação agrupado por conta PCASP (FIPLAN / APLIC) |
 | `GET` | `/api/v1/relatorios/inventarios/{inventarioId}/conclusivo` | Relatório conclusivo de inventário anual com indicadores e assinaturas da comissão |
 | `GET` | `/api/v1/relatorios/imoveis/analitico` | Relatório analítico de bens imóveis georreferenciados (matrícula, situação fundiária, áreas e valor contábil) |
+
+---
+
+### Inteligência Patrimonial & IA (Radar CGE + Neo4j GraphRAG + Ollama / Gemini)
+
+Todos os endpoints exigem permissão no recurso `inteligencia`, respeitam governança **Human-in-the-Loop** (apenas leitura — zero mutações autônomas), mascaramento LGPD de CPFs antes do LLM, rate limit dedicado de IA e auditoria na coleção MongoDB `ai_audit_events`. Para subir os containers opcionais de Neo4j e Ollama: `docker compose --profile inteligencia up -d`.
+
+| Método | Path | Descrição |
+|---|---|---|
+| `GET` | `/api/v1/inteligencia/status` | Provedor IA ativo (`ollama\|gemini\|disabled`), status Neo4j e governança |
+| `GET` | `/api/v1/inteligencia/alertas` | Alertas determinísticos do Radar CGE (baixas precoces, ciclos, GPS > 500m, outliers, imóveis, inventário) |
+| `GET` | `/api/v1/inteligencia/grafo/subgrafo` | Subgrafo analítico de um bem (`AccessMode.READ` no Neo4j) |
+| `GET` | `/api/v1/inteligencia/grafo/ciclos-transferencia` | Detecta ciclos `A → B → C → A` (Cypher ou fallback determinístico) |
+| `GET` | `/api/v1/inteligencia/grafo/redes-baixa` | Detecta redes recorrentes Fornecedor × Servidor × Baixa |
+| `POST` | `/api/v1/inteligencia/grafo/ressincronizar` | Reconstrói a projeção CQRS no Neo4j a partir do PostgreSQL (`inteligencia:alterar`) |
+| `POST` | `/api/v1/inteligencia/ia/chat` | Copiloto patrimonial com GraphRAG + RAG normativo (Decreto MT 194/2015, NBC TSP 07, MCASP, APLIC) |
+| `POST` | `/api/v1/inteligencia/ia/classificar-pcasp` | Sugere conta PCASP, vida útil e residual (MCASP / NBC TSP 07) |
+| `POST` | `/api/v1/inteligencia/ia/extrair-nf` | Extração multimodal de Nota Fiscal (upload PDF/imagem ou `anexoId` do Silo) |
+| `POST` | `/api/v1/inteligencia/ia/minuta` | Minuta formal assistida (`ATA_INVENTARIO`, `PARECER_BAIXA`, `NOTA_TECNICA_ANOMALIA`) |
 
 ---
 
@@ -485,6 +513,8 @@ docker compose up -d --build app
 | 14 | Armazenamento de Imagens e Anexos com Silo (`pgsty/silo` S3): fotos de bens, avatares, `bem_anexo`, magic bytes, imutabilidade probatória, Dossiê PDF Unificado, avisos TCE-MT, `SiloStorageIT` — 90 testes, 0 falhas | ✅ |
 | 15 | Depreciação em lote (`@Scheduled` + Redis lock), Reavaliação/Impairment prospectivos (NBC TSP 07) e Bens Imóveis (`MultiPolygon` PostGIS + sobreposição + GeoJSON + `imoveis-analitico`) — 98 testes, 0 falhas | ✅ |
 | 16 | Prontidão de Produção: paginação `PagedModel` HATEOAS + filtros, Actuator/Prometheus/`X-Correlation-Id`, `forgot-password`/`reset-password` (Redis/SMTP), listagens Inventário/Remessas + De-Para TCE, XSD estrito + `APLIC_XSD_HOMOLOGACAO.md`, LGPD, índices MongoDB e `scripts/backup-stack.sh` — 104 testes, 0 falhas | ✅ |
+| 17 | Evolução de Organização Pública: `Secretaria.sigla` (`catalogo-3` + Jasper `SIGLA — Descrição`), `PUT` de Ente/UG com `@Version`, `scripts/import_entes_siconfi.py` + seed oficial MT (143 entes SICONFI/IBGE) e `POST /patrimonio/entes/importar` | ✅ |
+| 18 | Inteligência Patrimonial & IA: Neo4j GraphRAG CQRS (`--profile inteligencia`, `AccessMode.READ`), Radar de Anomalias CGE, Agente IA plugável (**Ollama** local / **Google Gemini**) + RAG normativo, `ai_audit_events`, `7-inteligencia` e `Neo4jGrafoIT` — 112 testes, 0 falhas | ✅ |
 
 ---
 

@@ -85,14 +85,28 @@ public class CatalogoService {
 
     @CacheEvict(value = "secretarias", allEntries = true)
     @Auditable(operacao = "CRIAR", recurso = "secretaria")
-    public Long criarSecretaria(String descricao) { return store.saveSecretaria(new Secretaria(descricao)); }
+    public Long criarSecretaria(String descricao) { return criarSecretaria(descricao, null); }
+
+    @CacheEvict(value = "secretarias", allEntries = true)
+    @Auditable(operacao = "CRIAR", recurso = "secretaria")
+    public Long criarSecretaria(String descricao, String sigla) {
+        return store.saveSecretaria(new Secretaria(descricao, sigla));
+    }
 
     @CacheEvict(value = "secretarias", allEntries = true)
     @Auditable(operacao = "ALTERAR", recurso = "secretaria")
     public void alterarSecretaria(Long id, String descricao, int version) {
         var s = store.findSecretaria(id).orElseThrow(RecursoNaoEncontrado::new);
         s.alterarDescricao(descricao);
-        store.updateSecretaria(id, s.getDescricao(), version);
+        store.updateSecretaria(id, s.getDescricao(), s.getSigla(), version);
+    }
+
+    @CacheEvict(value = "secretarias", allEntries = true)
+    @Auditable(operacao = "ALTERAR", recurso = "secretaria")
+    public void alterarSecretaria(Long id, String descricao, String sigla, int version) {
+        var s = store.findSecretaria(id).orElseThrow(RecursoNaoEncontrado::new);
+        s.alterar(descricao, sigla);
+        store.updateSecretaria(id, s.getDescricao(), s.getSigla(), version);
     }
 
     @CacheEvict(value = "secretarias", allEntries = true)

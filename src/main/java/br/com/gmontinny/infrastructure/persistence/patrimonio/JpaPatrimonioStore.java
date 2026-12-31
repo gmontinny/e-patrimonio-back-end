@@ -355,6 +355,21 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     }
 
     @Override
+    public Ente updateEnte(Ente ente, int expectedVersion) {
+        var e = em.find(EnteEntity.class, ente.getId());
+        if (e == null) throw new IllegalArgumentException("ente não encontrado");
+        if (e.version != expectedVersion) throw new OptimisticLockException();
+        e.nome = ente.getNome();
+        e.uf = ente.getUf();
+        e.codigoIbge = ente.getCodigoIbge();
+        e.esfera = ente.getEsfera().name();
+        e.cnpj = ente.getCnpj();
+        em.flush();
+        return new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
+                Ente.Esfera.valueOf(e.esfera), e.cnpj);
+    }
+
+    @Override
     public Optional<Ente> findEnte(Long id) {
         return Optional.ofNullable(em.find(EnteEntity.class, id))
                 .map(e -> new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
@@ -362,8 +377,27 @@ public class JpaPatrimonioStore implements PatrimonioStore {
     }
 
     @Override
+    public Optional<Ente> findEnteByCodigoIbge(String codigoIbge) {
+        return em.createQuery("select e from EnteEntity e where e.codigoIbge = :ibge", EnteEntity.class)
+                .setParameter("ibge", codigoIbge)
+                .setMaxResults(1)
+                .getResultStream()
+                .map(e -> new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
+                        Ente.Esfera.valueOf(e.esfera), e.cnpj))
+                .findFirst();
+    }
+
+    @Override
+    public boolean existsEnteByCnpj(String cnpj) {
+        Long count = em.createQuery("select count(e) from EnteEntity e where e.cnpj = :cnpj", Long.class)
+                .setParameter("cnpj", cnpj)
+                .getSingleResult();
+        return count != null && count > 0;
+    }
+
+    @Override
     public List<Ente> findAllEntes() {
-        return em.createQuery("select e from EnteEntity e", EnteEntity.class)
+        return em.createQuery("select e from EnteEntity e order by e.uf, e.nome", EnteEntity.class)
                 .getResultList().stream()
                 .map(e -> new Ente(e.id, (int) e.version, e.nome, e.uf, e.codigoIbge,
                         Ente.Esfera.valueOf(e.esfera), e.cnpj))
@@ -379,6 +413,17 @@ public class JpaPatrimonioStore implements PatrimonioStore {
         e.codigo = ug.getCodigo();
         e.nome = ug.getNome();
         em.persist(e);
+        em.flush();
+        return new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome);
+    }
+
+    @Override
+    public UnidadeGestora updateUnidadeGestora(UnidadeGestora ug, int expectedVersion) {
+        var e = em.find(UnidadeGestoraEntity.class, ug.getId());
+        if (e == null) throw new IllegalArgumentException("unidade gestora não encontrada");
+        if (e.version != expectedVersion) throw new OptimisticLockException();
+        e.codigo = ug.getCodigo();
+        e.nome = ug.getNome();
         em.flush();
         return new UnidadeGestora(e.id, (int) e.version, e.enteId, e.codigo, e.nome);
     }

@@ -159,28 +159,30 @@ public class JpaCatalogoStore implements CatalogoStore {
     public List<Secretaria> findAllSecretarias() {
         return em.createQuery("select s from SecretariaEntity s", SecretariaEntity.class)
                 .getResultList().stream()
-                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao)).toList();
+                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla)).toList();
     }
 
     @Override
     public Optional<Secretaria> findSecretaria(Long id) {
         return Optional.ofNullable(em.find(SecretariaEntity.class, id))
-                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao));
+                .map(e -> new Secretaria(e.id, (int) e.version, e.descricao, e.sigla));
     }
 
     @Override
     public Long saveSecretaria(Secretaria secretaria) {
         var e = new SecretariaEntity();
         e.descricao = secretaria.getDescricao();
+        e.sigla = secretaria.getSigla();
         em.persist(e); em.flush();
         return e.id;
     }
 
     @Override
-    public void updateSecretaria(Long id, String descricao, int expectedVersion) {
+    public void updateSecretaria(Long id, String descricao, String sigla, int expectedVersion) {
         var e = require(em.find(SecretariaEntity.class, id), "secretaria");
         checkVersion(e.version, expectedVersion);
         e.descricao = descricao;
+        e.sigla = sigla;
     }
 
     @Override

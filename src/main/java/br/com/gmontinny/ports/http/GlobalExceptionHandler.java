@@ -1,6 +1,7 @@
 package br.com.gmontinny.ports.http;
 
 import br.com.gmontinny.application.catalogo.CatalogoService;
+import br.com.gmontinny.application.ia.AgentePatrimonialService;
 import br.com.gmontinny.application.identity.AccountService;
 import br.com.gmontinny.application.identity.AuthService;
 import br.com.gmontinny.application.integracao.IntegracaoTceService;
@@ -87,6 +88,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     ProblemDetail illegalArgument(IllegalArgumentException ex) {
         return problem(HttpStatus.UNPROCESSABLE_ENTITY, "dados-invalidos", ex.getMessage());
+    }
+
+    @ExceptionHandler(AgentePatrimonialService.AiRateLimitExceededException.class)
+    ProblemDetail aiRateLimitExceeded(AgentePatrimonialService.AiRateLimitExceededException ex) {
+        return problem(HttpStatus.TOO_MANY_REQUESTS, "limite-ia-excedido", ex.getMessage());
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

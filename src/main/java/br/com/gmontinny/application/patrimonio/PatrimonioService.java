@@ -1,8 +1,12 @@
 package br.com.gmontinny.application.patrimonio;
 
+import br.com.gmontinny.application.inteligencia.GrafoInteligenciaPort;
+import br.com.gmontinny.application.inteligencia.GrafoSyncService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
 import br.com.gmontinny.domain.patrimonio.*;
 import br.com.gmontinny.infrastructure.audit.Auditable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -16,8 +20,23 @@ import java.util.List;
 public class PatrimonioService {
 
     private final PatrimonioStore store;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public PatrimonioService(PatrimonioStore store) { this.store = store; }
+    public PatrimonioService(PatrimonioStore store) {
+        this(store, null);
+    }
+
+    @Autowired
+    public PatrimonioService(PatrimonioStore store, ApplicationEventPublisher eventPublisher) {
+        this.store = store;
+        this.eventPublisher = eventPublisher;
+    }
+
+    private void publicarEventoGrafo(GrafoSyncService.PatrimonioGrafoSyncEvent event) {
+        if (eventPublisher != null) {
+            eventPublisher.publishEvent(event);
+        }
+    }
 
     public BemPatrimonial findBem(String id) {
         return store.findBem(id).orElseThrow(BemNaoEncontrado::new);
@@ -61,6 +80,13 @@ public class PatrimonioService {
             bem.classificarInservibilidade(classificacaoInservibilidade);
         }
         store.saveBem(bem);
+        publicarEventoGrafo(new GrafoSyncService.PatrimonioGrafoSyncEvent(
+                new GrafoInteligenciaPort.NoBem(
+                        bem.getId(), bem.getSerial(), bem.getSituacao().name(), bem.isStatusBaixa(),
+                        bem.getContaPcasp(), bem.getNotaFiscal(), bem.getProcessoAdministrativo(),
+                        bem.getDataAquisicao(), bem.getUnidadeGestoraId(), bem.getLocalId(),
+                        bem.getFornecedorId(), null),
+                null, null));
     }
 
     @Auditable(operacao = "ALTERAR", recurso = "bem_patrimonial")
@@ -114,6 +140,12 @@ public class PatrimonioService {
         var t = new Transferencia(null, 0, bemId, localOrigemId, localDestinoId,
                 coordenadaOrigem, coordenadaDestino, data, usuarioId, null, Transferencia.Situacao.EM_TRANSITO);
         store.saveTransferencia(t);
+        publicarEventoGrafo(new GrafoSyncService.PatrimonioGrafoSyncEvent(
+                null,
+                new GrafoInteligenciaPort.ArestaTransferencia(
+                        t.getId(), t.getBemId(), t.getLocalOrigemId(), t.getLocalDestinoId(),
+                        t.getData(), t.getSituacao().name(), t.getUsuarioId()),
+                null));
         return t;
     }
 
@@ -151,6 +183,12 @@ public class PatrimonioService {
         var baixa = new Baixa(null, 0, bemId, LocalDate.now(), LocalTime.now(),
                 usuarioId, modalidade, processo, laudoAta, valorContabil);
         store.saveBaixa(baixa);
+        publicarEventoGrafo(new GrafoSyncService.PatrimonioGrafoSyncEvent(
+                null, null,
+                new GrafoInteligenciaPort.NoBaixa(
+                        baixa.getId(), baixa.getBemId(), baixa.getData(),
+                        baixa.getModalidade() != null ? baixa.getModalidade().name() : null,
+                        baixa.getProcessoAdministrativo(), baixa.getValorContabilBaixado(), baixa.getUsuarioId())));
         return baixa;
     }
 
@@ -258,6 +296,14 @@ public class PatrimonioService {
         return store.saveEnte(new Ente(nome, uf, codigoIbge, esfera, cnpj));
     }
 
+    @Auditable(operacao = "ALTERAR", recurso = "ente")
+    public Ente alterarEnte(Long id, String nome, String uf, String codigoIbge,
+                            Ente.Esfera esfera, String cnpj, int version) {
+        var ente = store.findEnte(id).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
+        ente.atualizar(nome, uf, codigoIbge, esfera, cnpj);
+        return store.updateEnte(ente, version);
+    }
+
     public Ente findEnte(Long id) {
         return store.findEnte(id).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
     }
@@ -268,6 +314,18 @@ public class PatrimonioService {
     public UnidadeGestora criarUnidadeGestora(Long enteId, String codigo, String nome) {
         store.findEnte(enteId).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
         return store.saveUnidadeGestora(new UnidadeGestora(enteId, codigo, nome));
+    }
+
+    @Auditable(operacao = "ALTERAR", recurso = "unidade_gestora")
+    public UnidadeGestora alterarUnidadeGestora(Long enteId, Long ugId, String codigo, String nome, int version) {
+        store.findEnte(enteId).orElseThrow(() -> new RecursoNaoEncontrado("ente não encontrado"));
+        var ug = store.findUnidadeGestora(ugId)
+                .orElseThrow(() -> new RecursoNaoEncontrado("unidade gestora não encontrada"));
+        if (!enteId.equals(ug.getEnteId())) {
+            throw new RecursoNaoEncontrado("unidade gestora não pertence ao ente informado");
+        }
+        ug.atualizar(codigo, nome);
+        return store.updateUnidadeGestora(ug, version);
     }
 
     public UnidadeGestora findUnidadeGestora(Long id) {

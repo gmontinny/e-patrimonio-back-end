@@ -43,6 +43,8 @@ Realizar a migração do sistema legado **Patrimônio**, localizado em `C:\proje
 | **Swagger / OpenAPI 3** | Documentação interativa dos endpoints, schemas, autenticação e respostas de erro (Springdoc). |
 | **JasperReports 7.x (`7.1.1+`)** | Geração de relatórios oficiais em **PDF** e **XLSX** (`jasperreports`, `jasperreports-pdf`, `jasperreports-jdt`, `jasperreports-fonts`, `jasperreports-excel-poi`) com layout institucional elegante do Governo de MT, compatível com Java 25 e Jakarta EE. |
 | **Silo (`pgsty/silo` — Fork Open-Source MinIO / S3)** | Object Storage 100% open-source e compatível com API **S3** (acessado via **AWS SDK v2 `software.amazon.awssdk:s3`**) para armazenamento de fotos de bens patrimoniais, avatares de usuários e anexos/documentos (PDF de NF, laudos, termos assinados, B.O.). |
+| **Agente de IA Plugável (Ollama Local + Google Gemini / Vertex AI)** | Inteligência patrimonial desacoplada por provedor (`AI_PROVIDER=ollama\|gemini\|disabled`): **Google Gemini / Vertex AI** (contrato Estado de MT) e **Ollama local gratuito** (prefeituras/on-premise), com Tool Calling seguro, OCR multimodal de NF/fotos e RAG normativo (`pgvector`). |
+| **Neo4j Community 5.x (`neo4j-java-driver`)** | Projeção analítica em **Grafo de Vínculos (CQRS / GraphRAG)** opcional (`NEO4J_ENABLED=true\|false`) para detecção de ciclos de transferência, redes de baixa precoce/colusão, linhagem de empenhos/fornecedores e cruzamentos de inteligência da CGE-MT. |
 | **HashiCorp Vault** | Cofre de segredos e criptografia de informações sensíveis e variáveis de ambiente. |
 | **Docker & Docker Compose** | Empacotamento da aplicação e orquestração local/homologação de toda a stack. |
 
@@ -96,7 +98,7 @@ Alinhar cada uso do Redis ao ponto correto do ciclo de vida do Spring:
 
 ### 4.8 Infraestrutura, Variáveis de Ambiente e Vault
 - **Dockerfile** multi-stage otimizado para Java 25 (imagem enxuta, usuário não-root, healthcheck).
-- **Docker Compose** orquestrando: Aplicação Back-End, PostgreSQL com **PostGIS** (imagem `postgis/postgis` compatível com a versão atual do PostgreSQL, sem downgrade), MongoDB, Redis, HashiCorp Vault e **Silo (`docker.io/pgsty/silo:latest`)** para armazenamento de objetos S3 (portas `9000` API S3 e `9001` Console Web, volume persistente `silo-data`, healthcheck `silo healthcheck ready`).
+- **Docker Compose** orquestrando: Aplicação Back-End, PostgreSQL com **PostGIS** (imagem `postgis/postgis` compatível com a versão atual do PostgreSQL, sem downgrade), MongoDB, Redis, HashiCorp Vault e **Silo (`docker.io/pgsty/silo:latest`)** para armazenamento de objetos S3 (portas `9000` API S3 e `9001` Console Web, volume persistente `silo-data`, healthcheck `silo healthcheck ready`), além do **profile opcional `inteligencia`** contendo **Neo4j 5.x** e **Ollama** (permitindo que prefeituras leves subam sem overhead de RAM/GPU e o Estado/CGE-MT ative com `--profile inteligencia`).
 - Todas as configurações sensíveis (incluindo `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` / chaves S3 do Silo) injetadas via **variáveis de ambiente** integradas ao **Vault** (Spring Cloud Vault / Transit ou KV engine) para criptografia e gestão segura.
 
 ### 4.9 Depreciação de Bens Patrimoniais
@@ -177,6 +179,24 @@ Para armazenar **fotos de bens patrimoniais**, **avatares de usuários** e **ane
   - **Imutabilidade Probatória:** Bloquear exclusão (`DELETE`) de anexos vinculados a bens já baixados ou classificados como documentos probatórios oficiais (`LAUDO_BAIXA`, `BOLETIM_OCORRENCIA`, `TERMO_ASSINADO`), permitindo apenas anexar documentos complementares/retificadores com rastreio `SHA-256`.
   - **Dossiê PDF Unificado (não-destrutivo):** Evolução segura do `mergeArquivo` legado — gerar sob demanda um único PDF combinando a ficha do bem (JasperReports) + anexos PDF armazenados no Silo, **sem nunca apagar os arquivos originais**.
   - Expor links **HATEOAS** (`_links.imagem`, `_links.anexos` e `_links.dossie-pdf`) no `BemResponse` e disponibilizar carregamento da foto do bem nos relatórios **JasperReports** (quando presente).
+
+### 4.15 Inteligência Patrimonial (Agente IA Ollama/Gemini + Neo4j GraphRAG + Radar CGE)
+Para elevar o sistema ao nível de **Controle Preventivo e Inteligência (CGE-MT)** mantendo viabilidade econômica e técnica para **Prefeituras de qualquer porte**:
+- **Provedor de IA 100% Plugável (Ports & Adapters):**
+  - Porta `AiProviderPort` (`chatWithTools`, `extractDocument`, `embed`) + `AiProviderRegistry` selecionável por `Ente` ou variável `AI_PROVIDER=ollama | gemini | disabled`:
+    - **Estado de MT (Contrato Google Cloud / Vertex AI / Gemini):** `GeminiVertexAdapter` (modelos Gemini Flash para OCR/classificação rápida e Gemini Pro para análises de risco e notas técnicas, credenciais gerenciadas no **Vault**).
+    - **Prefeituras (Custo Zero / Local / LGPD):** `OllamaLocalAdapter` apontando para Ollama local/on-premise (ex.: `qwen2.5` / `gemma3` / `llama3.1` para texto/tools e `qwen2.5vl` para leitura de NF/fotos), ou `disabled` sem quebrar nenhuma rotina do sistema.
+- **Neo4j como Projeção Analítica Assíncrona (CQRS + GraphRAG — Opcional):**
+  - PostgreSQL permanece a **única fonte da verdade transacional (ACID)**.
+  - Controlado por `NEO4J_ENABLED=true | false` (ativado no Estado/CGE-MT, opcional em prefeituras pequenas) usando o **Neo4j Java Driver oficial (`org.neo4j.driver:neo4j-java-driver`)** atrás da porta `GrafoInteligenciaPort` (com fallback No-Op fail-safe).
+  - Eventos após commit (`@TransactionalEventListener(AFTER_COMMIT)`) sincronizam nós (`Ente`, `UnidadeGestora`, `Secretaria`, `Setor`, `Local`, `Fornecedor`, `Bem`, `Servidor`, `Baixa`, `Inventario`, `Empenho`) e relacionamentos (`FORNECEU`, `ALOCADO_EM`, `SOB_GUARDA_DE`, `TRANSFERIDO`, `BAIXADO`, `EXECUTOU`, `CONFERIDO_EM`), pronto para futura integração da CGE-MT com bases de QSA/Sócios, Contratos e Folha.
+- **Abordagem Híbrida (Determinístico + LLM = Zero Alucinação):**
+  - **Camada Determinística (SQL / PostGIS / Cypher):** calcula anomalias exatas (baixas precoces, ciclos de transferência `A→B→C→A`, distância GPS × Local via `ST_Distance`, sobreposições fundiárias `ST_Intersects`, outliers de valor/concentração de fornecedor, transferências `EM_TRANSITO` paradas e recorrência de `NAO_LOCALIZADO`).
+  - **Camada Agente IA (Tool Calling + GraphRAG + RAG Normativo):** consulta subgrafos no Neo4j e normativos oficiais (Decreto MT nº 194/2015, NBC TSP 07, MCASP, Manuais APLIC) para explicar achados, sugerir conta PCASP/vida útil, fazer OCR/conferência de NF (PDF no Silo) e redigir minutas de Atas, Pareceres e Notas Técnicas citando exclusivamente IDs e hashes reais.
+- **Guardrails Obrigatórios de IA Pública (Padrão CGE-MT):**
+  - **Human-in-the-Loop estrito:** o agente **nunca** executa mutações críticas (`baixar`, `transferir`, `apurar`, `gerar remessa`) sozinho — apenas analisa, recomenda e gera rascunhos para confirmação humana.
+  - **Zero SQL/Cypher livre gerado pelo LLM:** acesso aos dados exclusivamente via Tools tipadas em modo somente leitura (`AccessMode.READ` no Neo4j), respeitando `@PreAuthorize` e escopo de `Ente/UG` do JWT.
+  - **LGPD & Auditoria:** mascarar PII (`LgpdCpfMasker`) antes do envio ao LLM, aplicar rate limit dedicado de IA no Redis e registrar toda interação na coleção MongoDB `ai_audit_events` (`userId`, `enteId`, `correlationId`, `provider`, `model`, `toolsAcionadas`, `tokens`, `timestamp`).
 
 ---
 
@@ -699,6 +719,42 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
      - `scripts/backup-stack.sh`: snapshot consistente de PostgreSQL (`pg_dump`), MongoDB (`mongodump`) e Silo (`silo-data`) com `SHA256SUMS` e instruções de restore.
   6. **Checkpoint:** **104 testes, 0 falhas**; Docker Compose (`app` healthy via `/actuator/health/readiness`) validado ao vivo com Swagger completo, `PagedModel` HAL, `X-Correlation-Id`, `forgot-password`/`reset-password`, `mapeamentos` e `/actuator/health`.
 
+### Fase 17 — Evolução de Organização Pública (`Secretaria.sigla`, Edição de Ente/UG e Importação SICONFI + IBGE) ✅
+**Objetivo:** Enriquecer a organização pública com **`sigla`** nas Secretarias, edição completa (`PUT`) de **Entes** e **Unidades Gestoras**, e **importação oficial automatizada de Entes Públicos** (Estado de MT + 142 municípios ou Brasil inteiro) cruzando **SICONFI/STN** (CNPJ + IBGE + esfera) com a **API do IBGE** (nomes oficiais).
+
+- **Entregas realizadas:**
+  1. **Sigla da Secretaria (`catalogo_secretaria.sigla`):**
+     - Liquibase (`catalogo-3`): adicionada coluna `sigla varchar(20)` (`nullable: true`) em `catalogo_secretaria`.
+     - Atualizados `Secretaria` (`trim().toUpperCase()`, máximo 20 caracteres, branco → `null`, helper `nomeExibicao()`), `SecretariaEntity`, `CatalogoStore`, `JpaCatalogoStore`, `CatalogoService` (`@CacheEvict("secretarias")`), `SecretariaController` (Request/Response + Swagger) e `RelatorioService` (exibição `SIGLA — Descrição` nos relatórios JasperReports).
+  2. **Edição (`PUT`) de Entes e Unidades Gestoras (`EnteController`):**
+     - Implementados `PUT /api/v1/patrimonio/entes/{id}` e `PUT /api/v1/patrimonio/entes/{enteId}/unidades-gestoras/{ugId}` com métodos de domínio `atualizar(...)`, otimistic locking (`@Version` → `409 Conflict`), auditoria `@Auditable` e documentação OpenAPI.
+  3. **Importação Oficial de Entes Públicos (SICONFI/STN + API do IBGE):**
+     - Criado script Python stdlib-only `scripts/import_entes_siconfi.py` (`--uf MT|ALL`, `--export-liquibase`, `--apply-docker`) tratando corretamente entes estaduais do SICONFI (`uf="BR"` resolvido pelo código IBGE de 2 dígitos), gerando seed idempotente `src/main/resources/db/changelog/seed/entes-mt-seed.sql` (**143 entes oficiais**: Governo do Estado de Mato Grosso + 142 municípios de MT, carregado pelo changeset `patrimonio-seed-entes-mt`, `context: "!test"`).
+     - Criados `SiconfiIbgeClient`, `HttpSiconfiIbgeClient` (via Spring `RestClient`), `EnteImportacaoService` (`@Auditable`) e endpoint `POST /api/v1/patrimonio/entes/importar?uf=MT|ALL` (`patrimonio:inserir`).
+  4. **Testes:** `Fase17OrganizacaoTests` cobrindo normalização/validação de `Secretaria.sigla`, `PUT` de Ente/UG com `@Version` (`409`) e validação cruzada de UG, e importação idempotente SICONFI + IBGE (`MT`, `ALL` e UF inválida).
+
+### Fase 18 — Inteligência Patrimonial (Agente IA Ollama/Gemini + Neo4j GraphRAG + Radar de Anomalias CGE) ✅
+**Objetivo:** Implementar o Bounded Context **`inteligencia`** combinando **análise de grafos (Neo4j)**, **detecção determinística de anomalias (padrão CGE-MT)** e **Agente de IA plugável** (**Google Gemini / Vertex AI** para o Estado de MT e **Ollama local gratuito** para Prefeituras).
+
+- **Entregas realizadas:**
+  1. **Infraestrutura Opcional (`compose.yaml`, `.env.example`, `application.yml`, `scripts/vault-provision.sh`):**
+     - Adicionados serviços `neo4j` (`neo4j:5-community`, portas `7474`/`7687`, volume `neo4j-data`, healthcheck) e `ollama` (`ollama/ollama:latest`, porta `11434`, volume `ollama-data`) sob **`profiles: ["inteligencia"]`** no `compose.yaml`.
+     - Variáveis `AI_PROVIDER` (`ollama|gemini|disabled`), `OLLAMA_*`, `GEMINI_*` e `NEO4J_*` configuradas no `compose.yaml`, `.env.example`, `application.yml` e `scripts/vault-provision.sh` (com degradação graciosa padrão `AI_PROVIDER=disabled` e `NEO4J_ENABLED=false`).
+  2. **Projeção Analítica em Grafo (`Neo4j` CQRS + Fail-Safe):**
+     - Adicionados `org.neo4j.driver:neo4j-java-driver` (gerenciado pelo BOM do Spring Boot 4.2.1, sem downgrade) e `org.testcontainers:neo4j` no `build.gradle`.
+     - Criados `GrafoInteligenciaPort`, `Neo4jGrafoAdapter` (`@ConditionalOnProperty("neo4j.enabled=true")`, constraints de unicidade no startup, sessões `AccessMode.READ` para consultas e `AccessMode.WRITE` para projeção), `NoOpGrafoAdapter` (`matchIfMissing = true`) e `GrafoSyncService` (`@Async` + `@TransactionalEventListener(AFTER_COMMIT)` disparado por `PatrimonioService` + ressincronização completa sob demanda).
+  3. **Radar de Anomalias CGE (`RadarAnomaliasService`):**
+     - Trilhas determinísticas cobrindo baixas precoces (< 25% vida útil / < 180 dias), redes recorrentes **Fornecedor × Servidor × Baixa**, ciclos de transferência `A → B → C → A` (Cypher no Neo4j + fallback determinístico em memória), transferências `EM_TRANSITO` > 30 dias, divergência espacial GPS > 500m (Haversine), outliers de preço > 2x média da classe, concentração de fornecedor > 60%, sobreposição de imóveis PostGIS (`ST_Intersects`), divergência área declarada vs geodésica > 10% e bens recorrentemente `NAO_LOCALIZADO` em inventários.
+  4. **Agente de IA Plugável (`application/ia` + `infrastructure/ia`):**
+     - Criados `AiProviderPort`, `AiProviderRegistry`, `OllamaLocalAdapter` (`/api/chat` + visão multimodal), `GeminiVertexAdapter` (`generateContent` + `inlineData` multimodal via Spring `RestClient`), `DisabledAiAdapter`, `NormativoRagService` (Decreto MT nº 194/2015, NBC TSP 07, MCASP, Manual APLIC TCE-MT, Lei nº 14.133/2021) e `AgentePatrimonialService`.
+     - Guardrails CGE-MT/LGPD: **Human-in-the-Loop** (apenas tools somente leitura, zero mutação autônoma), mascaramento prévio de CPFs via `LgpdCpfMasker`, rate limit dedicado de IA (`ratelimit:ia:{userId}` → `429`), e auditoria completa na coleção MongoDB `ai_audit_events` (com índices em `MongoAuditIndexConfig`).
+  5. **API REST, Segurança e Swagger (`7-inteligencia`):**
+     - Seed Liquibase `auth-seed-5` (`context: "!test"`) criando recurso `inteligencia` (ordem 9) com permissão total para o `ADMIN`.
+     - `InteligenciaController` em `/api/v1/inteligencia` com 10 endpoints (`GET /status`, `GET /alertas`, `GET /grafo/subgrafo`, `GET /grafo/ciclos-transferencia`, `GET /grafo/redes-baixa`, `POST /grafo/ressincronizar`, `POST /ia/chat`, `POST /ia/classificar-pcasp`, `POST /ia/extrair-nf`, `POST /ia/minuta`) e grupo `7-inteligencia` (**"7. Inteligência Patrimonial & IA"**) no `OpenApiConfig`.
+  6. **Testes Automatizados e Validação:**
+     - `Fase18InteligenciaTests` (provedor plugável, mascaramento LGPD, 7 trilhas do Radar CGE, Human-in-the-Loop, PCASP, extração NF-e do Silo, minutas, rate limit e `ai_audit_events`) e `Neo4jGrafoIT` (`@Testcontainers` rodando `neo4j:5-community` real validando projeção CQRS, `AccessMode.READ` subgrafo, ciclo `A → B → C → A` e rede de baixas).
+     - **Checkpoint:** **112 testes (22 suítes), 0 falhas**; zero downgrades; stack Docker Compose reconstruída e validada ao vivo.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)
@@ -720,4 +776,5 @@ Antes de considerar qualquer endpoint concluído, o agente deve verificar:
 - [ ] Para endpoints de **mídia e anexos (`pgsty/silo` S3)**, valida magic bytes e tamanho, usa chaves UUID no Silo (nunca Base64 no PostgreSQL), faz streaming autenticado com `@PreAuthorize` e audita apenas metadados (sem `byte[]`) no MongoDB?
 - [ ] Para **depreciação em lote, reavaliação/impairment e bens imóveis (Fase 15)**, utiliza trava distribuída Redis no `@Scheduled`, preserva histórico contábil (recálculo prospectivo NBC TSP 07), valida `MultiPolygon` PostGIS (`ST_IsValid`/`ST_Area`/`ST_Intersects`) e respeita terreno não depreciável?
 - [ ] Para **produção (Fase 16)**, listagens de alto volume suportam `Pageable`/`PagedModel` HATEOAS, erros e auditoria carregam `X-Correlation-Id`, probes `/actuator/health` estão ativos e dados pessoais respeitam mascaramento LGPD quando aplicável?
+- [ ] Para **Inteligência Patrimonial & IA (Fase 18)**, garante Human-in-the-Loop (sem mutações autônomas), redação de PII antes do LLM, sessões `AccessMode.READ` no Neo4j (zero SQL/Cypher livre), auditoria em `ai_audit_events`, provedor plugável (`ollama|gemini|disabled`) e degradação graciosa quando `NEO4J_ENABLED=false`?
 - [ ] Mantém **Java 25 + Spring Boot 4.x** sem qualquer downgrade?

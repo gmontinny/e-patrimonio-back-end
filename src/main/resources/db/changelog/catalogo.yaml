@@ -244,6 +244,19 @@ databaseChangeLog:
                   type: varchar(100)
                   constraints: { nullable: false }
 
+  - changeSet:
+      id: catalogo-3
+      author: gmontinny
+      changes:
+        - addColumn:
+            tableName: catalogo_secretaria
+            columns:
+              - column:
+                  name: sigla
+                  type: varchar(20)
+                  constraints:
+                    nullable: true
+
   # ==========================================================================
   # SEED — Catálogo base de Dados Abertos (CATMAT + FIPE + fabricantes TI/escritório)
   # Aplicado em todos os ambientes exceto `test`. SQL idempotente (WHERE NOT EXISTS).

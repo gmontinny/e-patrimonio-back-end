@@ -590,7 +590,7 @@ public class RelatorioService {
         String secNome = "Sistema de Controle Patrimonial (e-Patrimônio)";
         if (secretariaId != null) {
             secNome = catalogoStore.findSecretaria(secretariaId)
-                    .map(Secretaria::getDescricao)
+                    .map(Secretaria::nomeExibicao)
                     .orElse(secNome);
         }
 
@@ -736,7 +736,7 @@ public class RelatorioService {
         }
         String nomeSecretaria(Long id) {
             var sec = id != null ? secretarias.get(id) : null;
-            return sec != null ? sec.getDescricao() : "Sem Secretaria";
+            return sec != null ? sec.nomeExibicao() : "Sem Secretaria";
         }
         String nomeSecretariaDoLocal(Long localId) {
             return nomeSecretaria(secretariaIdDoLocal(localId));
