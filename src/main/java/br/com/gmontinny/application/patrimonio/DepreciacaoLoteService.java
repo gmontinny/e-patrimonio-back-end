@@ -32,18 +32,18 @@ public class DepreciacaoLoteService {
 
     private final PatrimonioStore patrimonioStore;
     private final CatalogoStore catalogoStore;
-    private final PatrimonioService patrimonioService;
+    private final DepreciacaoService depreciacaoService;
     private final RedisTemplate<String, String> redis;
     private final boolean scheduledEnabled;
 
     public DepreciacaoLoteService(PatrimonioStore patrimonioStore,
                                   CatalogoStore catalogoStore,
-                                  PatrimonioService patrimonioService,
+                                  DepreciacaoService depreciacaoService,
                                   RedisTemplate<String, String> redis,
                                   @Value("${depreciacao.lote.enabled:false}") boolean scheduledEnabled) {
         this.patrimonioStore = patrimonioStore;
         this.catalogoStore = catalogoStore;
-        this.patrimonioService = patrimonioService;
+        this.depreciacaoService = depreciacaoService;
         this.redis = redis;
         this.scheduledEnabled = scheduledEnabled;
     }
@@ -153,7 +153,7 @@ public class DepreciacaoLoteService {
 
                 totalElegiveis++;
                 try {
-                    LancamentoDepreciacao lanc = patrimonioService.apurarDepreciacao(bem.getId(), competencia);
+                    LancamentoDepreciacao lanc = depreciacaoService.apurarDepreciacao(bem.getId(), competencia);
                     apurados++;
                     valorTotalDepreciado = valorTotalDepreciado.add(lanc.getValorDepreciadoPeriodo());
                 } catch (PatrimonioService.BemJaCadastrado dup) {

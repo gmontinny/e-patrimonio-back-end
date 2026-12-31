@@ -1,6 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.InventarioService;
 import br.com.gmontinny.domain.patrimonio.InventarioAnual;
 import br.com.gmontinny.ports.http.HateoasPageBuilder;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,9 +32,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Inventário Anual", description = "Campanhas anuais de inventário físico-financeiro por Unidade Gestora (`ABERTO` → `EM_ANDAMENTO` → `ENCERRADO`) e conferência *in loco* de itens.")
 public class InventarioController {
 
-    private final PatrimonioService service;
+    private final InventarioService service;
 
-    public InventarioController(PatrimonioService service) { this.service = service; }
+    public InventarioController(InventarioService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

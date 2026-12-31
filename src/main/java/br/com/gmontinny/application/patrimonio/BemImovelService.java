@@ -10,9 +10,9 @@ import java.util.List;
 @Service
 public class BemImovelService {
 
-    private final PatrimonioStore store;
+    private final BemStore store;
 
-    public BemImovelService(PatrimonioStore store) {
+    public BemImovelService(BemStore store) {
         this.store = store;
     }
 

@@ -51,11 +51,21 @@ public final class HateoasPageBuilder {
         int page = sanitizePage(rawPage);
         int size = sanitizeSize(rawSize);
         long totalElements = allItems.size();
-        long totalPages = totalElements == 0 ? 0 : (long) Math.ceil((double) totalElements / size);
-
         int fromIndex = Math.min(page * size, allItems.size());
         int toIndex = Math.min(fromIndex + size, allItems.size());
         List<T> slice = allItems.subList(fromIndex, toIndex);
+        return toPagedModelSlice(slice, totalElements, page, size, sortParam, extraParams);
+    }
+
+    /**
+     * Monta {@link PagedModel} HATEOAS para consultas já paginadas no banco de dados (COUNT + LIMIT/OFFSET).
+     */
+    public static <T> PagedModel<T> toPagedModelSlice(List<T> pageItems, long totalElements,
+                                                      Integer rawPage, Integer rawSize,
+                                                      String sortParam, Map<String, ?> extraParams) {
+        int page = sanitizePage(rawPage);
+        int size = sanitizeSize(rawSize);
+        long totalPages = totalElements == 0 ? 0 : (long) Math.ceil((double) totalElements / size);
 
         var metadata = new PagedModel.PageMetadata(size, page, totalElements, totalPages);
         List<Link> links = new ArrayList<>();
@@ -70,7 +80,7 @@ public final class HateoasPageBuilder {
         long lastPage = totalPages > 0 ? totalPages - 1 : 0;
         links.add(buildPageLink((int) lastPage, size, sortParam, extraParams, IanaLinkRelations.LAST.value()));
 
-        return PagedModel.of(slice, metadata, links);
+        return PagedModel.of(pageItems, metadata, links);
     }
 
     private static Link buildPageLink(int page, int size, String sortParam,

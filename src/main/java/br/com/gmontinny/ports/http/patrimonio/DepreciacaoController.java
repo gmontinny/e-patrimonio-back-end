@@ -1,6 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.DepreciacaoService;
 import br.com.gmontinny.domain.patrimonio.LancamentoDepreciacao;
 import br.com.gmontinny.domain.patrimonio.ParametroDepreciacao;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,9 +29,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Depreciação", description = "Parametrização contábil (NBC TSP 07), apuração mensal idempotente por competência (com fechamento exato no valor residual), histórico e simulação.")
 public class DepreciacaoController {
 
-    private final PatrimonioService service;
+    private final DepreciacaoService service;
 
-    public DepreciacaoController(PatrimonioService service) { this.service = service; }
+    public DepreciacaoController(DepreciacaoService service) { this.service = service; }
 
     @GetMapping("/parametros")
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

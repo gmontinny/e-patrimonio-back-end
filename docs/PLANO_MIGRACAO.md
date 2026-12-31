@@ -755,6 +755,25 @@ Para **cada Bounded Context / Agregado** mapeado na Fase 0, executar o ciclo com
      - `Fase18InteligenciaTests` (provedor plugável, mascaramento LGPD, 7 trilhas do Radar CGE, Human-in-the-Loop, PCASP, extração NF-e do Silo, minutas, rate limit e `ai_audit_events`) e `Neo4jGrafoIT` (`@Testcontainers` rodando `neo4j:5-community` real validando projeção CQRS, `AccessMode.READ` subgrafo, ciclo `A → B → C → A` e rede de baixas).
      - **Checkpoint:** **112 testes (22 suítes), 0 falhas**; zero downgrades; stack Docker Compose reconstruída e validada ao vivo.
 
+### Fase 19 — Refatoração de Coesão DDD, Paginação de Bens e Hardening de Arquitetura ✅
+**Objetivo:** Eliminar dívidas técnicas estruturais de manutenibilidade e escalabilidade sem introduzir *breaking changes* nos contratos HTTP (`/api/v1/**`), garantindo que o código permaneça modular, testável e preparado para acervos com dezenas de milhares de bens.
+
+- **Entregas realizadas:**
+  1. **Paginação Server-Side (`PagedModel` HATEOAS) em `GET /api/v1/patrimonio/bens`:**
+     - Adicionado o filtro opcional `statusBaixa` (`true`/`false`) e ordenação `statusBaixa` na consulta paginada no banco (`COUNT` + `LIMIT`/`OFFSET`) em `JpaBemStore.findBensPaginado`, `BemStore.FiltrosBem` e `BemPatrimonialController.listar()`.
+     - Consolidado o construtor de links HATEOAS em `HateoasPageBuilder.toPagedModelSlice(...)`, eliminando código duplicado no controller.
+  2. **Injeção de `ObjectMapper` via Construtor em `BemImovelController`:**
+     - Removido o campo `static final ObjectMapper` de `BemImovelController`; o `ObjectMapper` (Jackson 3) gerenciado pelo Spring Boot 4 agora é injetado via construtor.
+  3. **Desmembramento de `AccountController` em 4 Controllers Coesos (Zero Breaking Change):**
+     - `AccountController` (~679 linhas) desmembrado em `AccountController` (`/api/v1/accounts/**`), `RoleController` (`/api/v1/roles/**`), `RecursoController` (`/api/v1/recursos/**`) e `PermissaoController` (`/api/v1/accounts/{userId}/permissoes/**`), todos `public` com construtores `public`, preservando 100% das URLs, DTOs, schemas OpenAPI, `@PreAuthorize` e `@Tag` do Swagger.
+  4. **Desmembramento de `PatrimonioService` por Subdomínio DDD:**
+     - Criados 6 serviços coesos de aplicação preservando `@Auditable`, publicação de eventos `GrafoSyncService` e invariantes: `BemService`, `MovimentacaoService`, `DepreciacaoService`, `EnteService`, `TermoResponsabilidadeService` e `InventarioService`.
+     - Todos os 7 controllers de patrimônio (`BemPatrimonialController`, `TransferenciaController`, `BaixaController`, `DepreciacaoController`, `EnteController`, `TermoResponsabilidadeController`, `InventarioController`) e `DepreciacaoLoteService` atualizados para injetar diretamente seus serviços coesos; `PatrimonioService` mantido como fachada leve delegadora para compatibilidade de testes e exceções tipadas.
+  5. **Desmembramento de `PatrimonioStore` e `JpaPatrimonioStore` (~1.100 linhas) por Subdomínio:**
+     - Criadas 6 portas focadas (`BemStore`, `MovimentacaoStore`, `DepreciacaoStore`, `EnteStore`, `TermoStore`, `InventarioStore`) e 6 repositórios JPA dedicados (`JpaBemStore`, `JpaMovimentacaoStore`, `JpaDepreciacaoStore`, `JpaEnteStore`, `JpaTermoStore`, `JpaInventarioStore`, anotados com `@Primary`); `PatrimonioStore`/`JpaPatrimonioStore` reduzidos a composição delegadora leve sem duplicação de SQL/JPQL.
+  6. **Testes e Validação:** `Fase19RefatoracaoTests` cobrindo paginação server-side com `statusBaixa`, injeção de `ObjectMapper` em `BemImovelController`, modificadores `public` dos 4 controllers de identidade e serviços coesos sobre portas isoladas.
+- **Checkpoint:** **116 testes (23 suítes), 0 falhas**; zero *breaking changes* no Swagger/rotas `/api/v1/**`; stack Docker Compose reconstruída e validada ao vivo; **zero downgrades**.
+
 ---
 
 ## 6. Checklist de Aceite por Endpoint (Autoavaliação do Agente)

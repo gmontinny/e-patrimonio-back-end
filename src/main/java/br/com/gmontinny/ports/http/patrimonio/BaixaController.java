@@ -1,6 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.MovimentacaoService;
 import br.com.gmontinny.domain.patrimonio.Baixa;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,9 +27,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Baixas", description = "Formalização de saída definitiva de bens patrimoniais com registro de modalidade, processo administrativo, laudo/ata e valor contábil baixado (unicidade por bem).")
 public class BaixaController {
 
-    private final PatrimonioService service;
+    private final MovimentacaoService service;
 
-    public BaixaController(PatrimonioService service) { this.service = service; }
+    public BaixaController(MovimentacaoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

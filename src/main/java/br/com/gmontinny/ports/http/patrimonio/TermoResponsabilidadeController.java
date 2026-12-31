@@ -1,6 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.TermoResponsabilidadeService;
 import br.com.gmontinny.domain.patrimonio.TermoResponsabilidade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,9 +27,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Termos de Responsabilidade", description = "Controle da guarda patrimonial: vinculação do bem a um servidor guardião (`VIGENTE` → `ENCERRADO`) com histórico completo.")
 public class TermoResponsabilidadeController {
 
-    private final PatrimonioService service;
+    private final TermoResponsabilidadeService service;
 
-    public TermoResponsabilidadeController(PatrimonioService service) { this.service = service; }
+    public TermoResponsabilidadeController(TermoResponsabilidadeService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

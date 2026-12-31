@@ -1,6 +1,6 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.MovimentacaoService;
 import br.com.gmontinny.domain.catalogo.CoordenadaGeografica;
 import br.com.gmontinny.domain.patrimonio.Transferencia;
 import br.com.gmontinny.ports.http.HateoasPageBuilder;
@@ -29,9 +29,9 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Transferências", description = "Movimentação georreferenciada de bens entre locais físicos, com workflow de aceite (`EM_TRANSITO` → `RECEBIDA` / `RECUSADA`) e autoria extraída automaticamente do JWT.")
 public class TransferenciaController {
 
-    private final PatrimonioService service;
+    private final MovimentacaoService service;
 
-    public TransferenciaController(PatrimonioService service) { this.service = service; }
+    public TransferenciaController(MovimentacaoService service) { this.service = service; }
 
     @GetMapping
     @PreAuthorize("@accountService.allowedByNome(authentication.principal,'patrimonio',T(br.com.gmontinny.application.identity.AccountService.Operation).READ)")

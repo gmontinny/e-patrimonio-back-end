@@ -39,12 +39,12 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
         description = "Gestão de patrimônio imobiliário público (matrícula, cartório, CAR/SIGEF, situação fundiária), geometria MultiPolygon SRID 4326 com cálculo geodésico de área (`ST_Area`), detecção de sobreposições (`ST_Intersects`) e exportação GeoJSON para MapLibre.")
 public class BemImovelController {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper();
-
     private final BemImovelService service;
+    private final ObjectMapper objectMapper;
 
-    public BemImovelController(BemImovelService service) {
+    public BemImovelController(BemImovelService service, ObjectMapper objectMapper) {
         this.service = service;
+        this.objectMapper = objectMapper;
     }
 
     @GetMapping
@@ -234,18 +234,18 @@ public class BemImovelController {
         return r;
     }
 
-    private static String toGeoJsonString(JsonNode node) {
+    private String toGeoJsonString(JsonNode node) {
         if (node == null || node.isNull() || node.isMissingNode()) return null;
         if (node.isObject() && node.has("geometry") && !node.has("coordinates")) {
-            return MAPPER.writeValueAsString(node.get("geometry"));
+            return objectMapper.writeValueAsString(node.get("geometry"));
         }
-        return MAPPER.writeValueAsString(node);
+        return objectMapper.writeValueAsString(node);
     }
 
-    private static Object parseJsonNode(String json) {
+    private Object parseJsonNode(String json) {
         if (json == null || json.isBlank()) return null;
         try {
-            return MAPPER.readTree(json);
+            return objectMapper.readTree(json);
         } catch (Exception e) {
             return null;
         }

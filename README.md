@@ -42,7 +42,9 @@ br.com.gmontinny
 ├── application/
 │   ├── catalogo/         # CatalogoService, CatalogoStore
 │   ├── identity/         # AuthService, AccountService, IdentityStore
-│   ├── patrimonio/       # PatrimonioService, PatrimonioStore
+│   ├── patrimonio/       # BemService, MovimentacaoService, DepreciacaoService, EnteService, TermoResponsabilidadeService, InventarioService
+│   │                    #   + portas coesas: BemStore, MovimentacaoStore, DepreciacaoStore, EnteStore, TermoStore, InventarioStore
+│   │                    #   + BemImovelService, DepreciacaoLoteService, AjusteValorContabilService, EnteImportacaoService
 │   ├── integracao/       # ExportadorTcePort, IntegracaoStore, IntegracaoTceService
 │   ├── relatorio/        # RelatorioService, RelatorioDtos, RelatorioRendererPort, FormatoRelatorio
 │   └── storage/          # ArquivoStoragePort, MidiaValidator, MidiaService, DossiePdfService
@@ -61,7 +63,7 @@ br.com.gmontinny
         │                #   TermoResponsabilidadeController
         ├── integracao/   # IntegracaoTceController
         ├── relatorio/    # RelatorioController (/api/v1/relatorios)
-        └── identity/     # AuthController, AccountController, GlobalExceptionHandler
+        └── identity/     # AuthController, AccountController, RoleController, RecursoController, PermissaoController, GlobalExceptionHandler
 ```
 
 ---
@@ -515,6 +517,7 @@ docker compose up -d --build app
 | 16 | Prontidão de Produção: paginação `PagedModel` HATEOAS + filtros, Actuator/Prometheus/`X-Correlation-Id`, `forgot-password`/`reset-password` (Redis/SMTP), listagens Inventário/Remessas + De-Para TCE, XSD estrito + `APLIC_XSD_HOMOLOGACAO.md`, LGPD, índices MongoDB e `scripts/backup-stack.sh` — 104 testes, 0 falhas | ✅ |
 | 17 | Evolução de Organização Pública: `Secretaria.sigla` (`catalogo-3` + Jasper `SIGLA — Descrição`), `PUT` de Ente/UG com `@Version`, `scripts/import_entes_siconfi.py` + seed oficial MT (143 entes SICONFI/IBGE) e `POST /patrimonio/entes/importar` | ✅ |
 | 18 | Inteligência Patrimonial & IA: Neo4j GraphRAG CQRS (`--profile inteligencia`, `AccessMode.READ`), Radar de Anomalias CGE, Agente IA plugável (**Ollama** local / **Google Gemini**) + RAG normativo, `ai_audit_events`, `7-inteligencia` e `Neo4jGrafoIT` — 112 testes, 0 falhas | ✅ |
+| 19 | Refatoração de Coesão DDD & Hardening: paginação server-side em `bens` com `statusBaixa` + `HateoasPageBuilder.toPagedModelSlice`, injeção de `ObjectMapper` em `BemImovelController`, desmembramento de `AccountController` (4 controllers), `PatrimonioService` (6 serviços DDD) e `PatrimonioStore`/`JpaPatrimonioStore` (6 portas/adaptadores) com zero *breaking changes* — 116 testes, 0 falhas | ✅ |
 
 ---
 

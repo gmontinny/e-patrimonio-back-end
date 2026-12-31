@@ -1,7 +1,7 @@
 package br.com.gmontinny.ports.http.patrimonio;
 
 import br.com.gmontinny.application.patrimonio.EnteImportacaoService;
-import br.com.gmontinny.application.patrimonio.PatrimonioService;
+import br.com.gmontinny.application.patrimonio.EnteService;
 import br.com.gmontinny.domain.patrimonio.Ente;
 import br.com.gmontinny.domain.patrimonio.UnidadeGestora;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,10 +30,10 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.*;
 @Tag(name = "Patrimônio — Entes e Unidades Gestoras", description = "Hierarquia pública Multi-Ente / Multi-UF (`Ente` → `Unidade Gestora`) para conformidade MCASP/PCASP, edição com controle de concorrência e importação oficial SICONFI + IBGE.")
 public class EnteController {
 
-    private final PatrimonioService service;
+    private final EnteService service;
     private final EnteImportacaoService importacaoService;
 
-    public EnteController(PatrimonioService service, EnteImportacaoService importacaoService) {
+    public EnteController(EnteService service, EnteImportacaoService importacaoService) {
         this.service = service;
         this.importacaoService = importacaoService;
     }

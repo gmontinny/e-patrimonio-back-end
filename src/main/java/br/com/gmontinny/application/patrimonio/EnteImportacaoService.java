@@ -17,10 +17,10 @@ public class EnteImportacaoService {
 
     private static final Pattern UF_PATTERN = Pattern.compile("^[A-Z]{2}$");
 
-    private final PatrimonioStore store;
+    private final EnteStore store;
     private final SiconfiIbgeClient client;
 
-    public EnteImportacaoService(PatrimonioStore store, SiconfiIbgeClient client) {
+    public EnteImportacaoService(EnteStore store, SiconfiIbgeClient client) {
         this.store = store;
         this.client = client;
     }
